@@ -1,0 +1,5 @@
+# dsh-thinking-map bundle layer：安装后注册插件行（零侵入）。
+# 插件本身不写文件、不改会话状态；工具注册随 fiber 卸载自动撤销。
+- insert:
+    - id: thinking-map
+      name: "@xidong-ai/dsh-thinking-map"
