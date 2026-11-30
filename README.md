@@ -24,7 +24,9 @@
 
 ---
 
-> **载体方向（2026-11-30）**：3D 原型已冻结为研究证据库，不再作为独立产品继续开发。可携带的能力已抽成两个轻量载体：DSH 工具插件 [`dsh-plugin/`](dsh-plugin/) 与 WorkBuddy MCP server [`workbuddy-mcp/`](workbuddy-mcp/)。WorkBuddy 侧的推荐单一入口是 `session_report`——喂一份账本，一次输出进展审计 + tail=6 视野边界 + Mermaid 思考地图 + 大纲 + 轮次轨迹（原子工具与账本落盘保留供单用）。这几个能力本就从同一份账本分叉出去，收敛为一个入口是为了不把参数与倒数据的复杂度转嫁给用户。本仓库保留研究问题、审计证据与回归基线。
+> **载体方向（2026-11-30）**：3D 原型已冻结为研究证据库，不再作为独立产品继续开发。可携带的能力已抽成两个轻量载体：DSH 工具插件 [`dsh-plugin/`](dsh-plugin/) 与 WorkBuddy MCP server [`workbuddy-mcp/`](workbuddy-mcp/)。WorkBuddy 侧的推荐单一入口是 `session_report`——喂一份账本，一次输出进展审计 + tail=6 视野边界 + Mermaid 思考地图 + 大纲 + 轮次轨迹（原子工具与账本落盘保留供单用）。这几个能力本就从同一份账本分叉出去，收敛为一个入口是为了不把参数与倒数据的复杂度转嫁给用户。
+>
+> **可见入口**：MCP 工具没有手动调用按钮、也不出现在连接器管理页（那是官方/市场连接器列表）。为解决「看不见、点不到」，在 `~/.workbuddy/skills/substantive-progress-audit/` 放了一个 user-invocable 技能作为界面入口：点选后按固定流程调 thinking-map 工具。技能文件全文见 [`workbuddy-mcp/SKILL.md`](workbuddy-mcp/SKILL.md)。本仓库保留研究问题、审计证据与回归基线。
 
 ## 这是什么
 
