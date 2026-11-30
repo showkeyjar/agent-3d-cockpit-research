@@ -1,7 +1,7 @@
 {
   "name": "@xidong-ai/dsh-thinking-map",
-  "version": "0.1.0",
-  "description": "DSH 工具插件：把 agent-3d-cockpit 研究原型的可携带能力（思考地图导出、进展真实性审计、tail=6 语义视野边界）作为模型可调用工具，不携带 3D 场景与后端服务。",
+  "version": "0.2.0",
+  "description": "DSH 工具插件：把 agent-3d-cockpit 研究原型的可携带能力作为模型可调用工具——session_report 单一入口（审计+视野+脑图+大纲+轨迹）与三个原子工具，不携带 3D 场景与后端服务。",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
@@ -60,7 +60,7 @@
       "id": "thinking-map",
       "kind": "tool",
       "invocation": "agent/tool-call",
-      "expected": "thinking_map_build / digest_horizon / progress_audit 三个只读工具，不写账本、不改会话状态"
+      "expected": "session_report 单一入口 + thinking_map_build / digest_horizon / progress_audit 三个原子只读工具，不写账本、不改会话状态"
     },
     "evidence": {
       "install": null,

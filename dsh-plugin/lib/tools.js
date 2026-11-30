@@ -1,11 +1,12 @@
 /**
- * tools.js — 三个模型可调用工具的纯定义工厂
+ * tools.js — 四个模型可调用工具的纯定义工厂（session_report 为推荐单一入口）
  *
  * 为什么用工厂：宿主提供 defineTool（@deepseek-ai/dsh-tools），本地 node --test
  * 没有宿主包。传入一个恒等函数即可在无 DSH 环境下验证工具名、schema 与 execute。
  * 真实注册见 lib/index.js。
  */
 import { buildMindmap, digestHorizon, auditProgress, parseJson } from './core.js';
+import { buildFullReport } from './full-report.js';
 
 const textOutput = {
   schema: { type: 'string' },
@@ -119,5 +120,38 @@ export function createTools(defineTool){
     },
   });
 
-  return [thinkingMap, horizon, audit];
+  const sessionReport = defineTool({
+    name: 'session_report',
+    description: [
+      '【推荐单一入口】喂一份浏览器导出的账本，一次拿到整份会话全景报告：P1/P2/P3 进展审计 + tail=6 模型视野边界 + Mermaid 思考地图 + 可编辑大纲 + 轮次轨迹。',
+      '原来要记 thinking_map_build / digest_horizon / progress_audit 三个工具名和三种参数、还要手动倒数据；三个原子工具本就从同一份账本分叉，此工具收敛为一个入口。',
+      '只读派生自调用方账本：不伪造轮次/候选/凭据；候选缺省不编造。报告固定标注 P4【真人】待验。',
+    ].join(' '),
+    parameters: {
+      runs_json: {
+        type: 'string', required: true,
+        description: '浏览器「导出 runs .json」内容——exportRuns(\'json\') 整包对象或裸 runs 数组的 JSON 字符串。',
+      },
+      question: { type: 'string', description: '可选，本轮任务；缺省取账本第一条 context。' },
+      candidates_json: { type: 'string', description: '可选，真实推演候选 [{label,rationale?,steps?}]；不提供则不编造候选树。' },
+      groups_json: { type: 'string', description: '可选，簇分组二维数组 [[0,1],[2]]。' },
+      source: { type: 'string', description: '候选来源标注（llm/fast/local/offline）。' },
+    },
+    output: textOutput,
+    async execute(args, exec){
+      guard(exec);
+      try {
+        const payload = JSON.parse(args.runs_json);
+        const r = buildFullReport(payload, {
+          question: args.question,
+          candidates_json: args.candidates_json,
+          groups_json: args.groups_json,
+          source: args.source,
+        });
+        return r.markdown;
+      } catch (e){ return failMessage('session_report', e); }
+    },
+  });
+
+  return [sessionReport, thinkingMap, horizon, audit];
 }

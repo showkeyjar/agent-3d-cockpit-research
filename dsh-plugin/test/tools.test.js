@@ -7,8 +7,8 @@ const identity = def => def;
 const tools = createTools(identity);
 const byName = n => tools.find(t => t.name === n);
 
-test('注册三个工具，名称与 inject 契约稳定', () => {
-  assert.deepEqual(tools.map(t => t.name), ['thinking_map_build', 'digest_horizon', 'progress_audit']);
+test('注册四个工具，名称与 inject 契约稳定', () => {
+  assert.deepEqual(tools.map(t => t.name), ['session_report', 'thinking_map_build', 'digest_horizon', 'progress_audit']);
   for (const t of tools){
     assert.equal(typeof t.description, 'string');
     assert.ok(t.description.length > 20);
@@ -66,7 +66,33 @@ test('progress_audit：审计结论与证据上屏', async () => {
   assert.ok(out.includes('[info]'));
 });
 
-test('三个工具都遵守 exec.signal 取消契约', async () => {
+test('session_report：一份账本一次出审计+视野+脑图+大纲+轨迹', async () => {
+  const runs = Array.from({ length: 9 }, (_, i) => ({
+    run_id: 'r' + (i + 1), seq: i + 1, status: 'done', context: '任务' + (i + 1),
+    exec: { source: 'llm', tokens: 40, chain: ['output'], completion: 'achieved' },
+    output: '真实产出', tasks: [],
+  }));
+  const out = await byName('session_report').execute({ runs_json: JSON.stringify({ runs }) }, {});
+  assert.ok(out.includes('# 会话全景报告'));
+  assert.ok(out.includes('## 一、进展真实性审计'));
+  assert.ok(out.includes('## 二、模型视野边界'));
+  assert.ok(out.includes('视野内 seq：4, 5, 6, 7, 8, 9'));
+  assert.ok(out.includes('第1轮（第7轮起）'));
+  assert.ok(out.includes('## 三、思考地图'));
+  assert.ok(out.includes('```mermaid'));
+  assert.ok(out.includes('【真人】待验'));
+  assert.ok(!out.includes('账本已落盘')); // DSH 侧无落盘
+});
+
+test('session_report：候选缺省不编造，坏 JSON 可判定', async () => {
+  const runs = [{ seq: 1, status: 'done', context: '任务', exec: { source: 'llm', chain: ['output'] }, output: '真实产出' }];
+  const out = await byName('session_report').execute({ runs_json: JSON.stringify(runs) }, {});
+  assert.ok(out.includes('没有候选树'));
+  const bad = await byName('session_report').execute({ runs_json: '{bad' }, {});
+  assert.ok(bad.includes('session_report 输入错误'));
+});
+
+test('四个工具都遵守 exec.signal 取消契约', async () => {
   const aborted = { signal: { aborted: true, reason: new Error('cancelled') } };
   for (const t of tools){
     const payload = {};
