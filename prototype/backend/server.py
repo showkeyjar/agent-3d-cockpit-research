@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -24,7 +25,7 @@ from typing import Any
 import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -371,6 +372,25 @@ async def forecast_api(context: str = "你好，帮我写一段Python爬虫", k:
 async def index():
     """返回前端页面"""
     return FileResponse(PROJECT_DIR / "index.html")
+
+
+# ── v0.9.57 · 账本回放入口（只读静态 json）─────────────────────────────
+# WorkBuddy/DSH 技能把一份账本喂进 3D 驾驶舱回放：?runsFile=/api/replay-runs/<name>
+# 只服务 PROJECT_DIR/replay/ 下、文件名白名单内的 .json，杜绝目录穿越与任意文件读取。
+# 这是纯静态资源读取，不碰 LLM / 执行链 / 账本真相源。
+_REPLAY_DIR = PROJECT_DIR / "replay"
+_REPLAY_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+
+
+@app.get("/api/replay-runs/{name}")
+async def replay_runs(name: str):
+    if not _REPLAY_NAME_RE.match(name):
+        return JSONResponse({"ok": False, "error": "invalid name"}, status_code=400)
+    fp = _REPLAY_DIR / (name + ".json")
+    if not fp.is_file():
+        return JSONResponse({"ok": False, "error": "not found"}, status_code=404)
+    return FileResponse(fp, media_type="application/json",
+                        headers={"Cache-Control": "no-store"})
 
 
 # 静态文件：three.js 本地库

@@ -348,6 +348,56 @@
   #ecText{padding:10px 12px;font-size:12px;line-height:1.75;white-space:pre-wrap;
     word-break:break-word;max-height:210px;overflow-y:auto;}
   #ecHint{display:none;padding:0 12px 10px;font-size:10px;color:var(--muted);line-height:1.6;}
+
+  /* ── v0.9.57 · 账本回放入口（只读投影，不伪造执行凭据）── */
+  #replayPanel{position:fixed;left:16px;top:60px;width:340px;z-index:20;display:none;
+    flex-direction:column;pointer-events:auto;border-radius:12px;border:1px solid var(--border);
+    background:rgba(8,12,28,.94);backdrop-filter:blur(20px);box-shadow:0 10px 40px rgba(0,0,0,.6);}
+  #replayPanel.show{display:flex;}
+  #replayPanel .rp-head{display:flex;align-items:center;gap:8px;padding:10px 12px;
+    border-bottom:1px solid var(--border);}
+  #replayPanel .rp-head b{font-size:12px;color:#9fe6ff;}
+  #replayPanel .rp-head .rp-badge{font-size:10px;color:#ffd23f;margin-left:auto;
+    border:1px solid rgba(255,210,63,.35);border-radius:5px;padding:2px 6px;}
+  #replayPanel .rp-head button{border:none;background:rgba(255,255,255,.06);color:var(--muted);
+    width:20px;height:20px;border-radius:5px;cursor:pointer;font-size:13px;line-height:1;flex:none;}
+  #replayPanel .rp-body{padding:10px 12px;font-size:11px;line-height:1.7;overflow-y:auto;max-height:52vh;}
+  #replayPanel .rp-note{color:var(--muted);font-size:10px;line-height:1.6;
+    padding:0 12px 10px;border-top:1px solid var(--border);margin-top:4px;padding-top:8px;}
+  #replayPanel .rp-sum{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+  #replayPanel .rp-sum span{font-size:10px;border-radius:5px;padding:2px 7px;
+    background:rgba(94,224,255,.10);border:1px solid rgba(94,224,255,.2);color:#bfe9ff;}
+  #replayPanel .rp-sum span.warn{background:rgba(255,210,63,.10);border-color:rgba(255,210,63,.3);color:#ffe08a;}
+  #replayPanel .rp-run{border:1px solid var(--border);border-radius:8px;padding:8px 9px;margin-bottom:6px;
+    cursor:pointer;transition:background .15s;}
+  #replayPanel .rp-run:hover{background:rgba(94,224,255,.08);}
+  #replayPanel .rp-run.sel{background:rgba(94,224,255,.12);border-color:rgba(94,224,255,.4);}
+  #replayPanel .rp-run .rp-r1{display:flex;align-items:center;gap:6px;font-size:11px;}
+  #replayPanel .rp-run .rp-seq{font-weight:700;color:#5ee0ff;flex:none;}
+  #replayPanel .rp-run .rp-tag{font-size:9px;padding:1px 5px;border-radius:4px;}
+  #replayPanel .rp-run .rp-tag.in{background:rgba(52,245,160,.12);color:#34f5a0;}
+  #replayPanel .rp-run .rp-tag.out{background:rgba(255,210,63,.12);color:#ffd23f;}
+  #replayPanel .rp-run .rp-tag.never{background:rgba(255,255,255,.06);color:#8fa3c8;}
+  #replayPanel .rp-run .rp-q{color:#cfe0ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #replayPanel .rp-run .rp-r2{font-size:10px;color:var(--muted);margin-top:3px;}
+  #replayPanel .rp-detail{margin-top:8px;padding:8px 9px;border-radius:8px;
+    background:rgba(255,255,255,.04);font-size:10px;line-height:1.7;color:#cfe0ff;}
+  #replayPanel .rp-detail .rp-kv{color:var(--muted);}
+  #replayDrop{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+    background:rgba(2,3,10,.86);backdrop-filter:blur(6px);}
+  #replayDrop.show{display:flex;}
+  #replayDrop .rd-box{width:min(560px,92vw);border:1px solid var(--border);border-radius:14px;
+    background:rgba(8,12,28,.97);padding:20px 22px;box-shadow:0 20px 70px rgba(0,0,0,.7);}
+  #replayDrop h3{margin:0 0 6px;font-size:15px;color:#9fe6ff;}
+  #replayDrop p{margin:0 0 12px;font-size:11px;line-height:1.7;color:var(--muted);}
+  #replayDrop textarea{width:100%;height:150px;resize:vertical;border-radius:8px;
+    border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);
+    padding:10px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;}
+  #replayDrop .rd-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;}
+  #replayDrop button{cursor:pointer;border-radius:8px;padding:7px 14px;font-size:12px;
+    border:1px solid var(--border);background:rgba(255,255,255,.06);color:var(--text);}
+  #replayDrop button.rd-go{background:rgba(94,224,255,.18);border-color:rgba(94,224,255,.45);color:#bfe9ff;}
+  #replayErr{color:#ff8a8a;font-size:11px;min-height:15px;margin-top:6px;}
   #ecHint.show{display:block;}
 
   /* 「看不懂？解释一下」入口按钮 */
@@ -1195,6 +1245,31 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   </div>
   <div id="ecText"></div>
   <div id="ecHint"></div>
+</div>
+
+<!-- v0.9.57 · 账本回放面板（只读投影，点节点看该轮凭据） -->
+<div id="replayPanel">
+  <div class="rp-head">
+    <b>账本回放 · 会话全景</b>
+    <span class="rp-badge" id="rpBadge">只读投影</span>
+    <button id="rpClose" title="收起">×</button>
+  </div>
+  <div class="rp-body" id="rpBody"></div>
+  <div class="rp-note" id="rpNote"></div>
+</div>
+
+<!-- v0.9.57 · 账本粘贴/导入入口 -->
+<div id="replayDrop">
+  <div class="rd-box">
+    <h3>载入会话账本（回放）</h3>
+    <p>粘贴驾驶舱导出的 runs JSON（整包或裸数组）。这是<b style="color:#ffe08a">只读投影</b>：节点位置是按轮序的确定性示意布局，不是真实行驶轨迹；每轮的来源/token/达成度严格照账本原样显示，不补造、不算完成信号。</p>
+    <textarea id="rdText" placeholder='{"schema":"agent-3d-cockpit/runs@1","runs":[...]}'></textarea>
+    <div id="replayErr"></div>
+    <div class="rd-actions">
+      <button id="rdCancel">取消</button>
+      <button id="rdGo" class="rd-go">载入并回放</button>
+    </div>
+  </div>
 </div>
 
 <div id="legend">
@@ -2620,7 +2695,14 @@ canvas.addEventListener('click', e => {
   const info = pickJourney(e);
   if (info !== null){
     clearTimeout(_clickTimer);
-    showMirror(info);
+    // v0.9.57：回放节点点击 → 选中该轮并高亮 3D + 面板详情（只读投影）
+    if (info.replaySeq != null && REPLAY.active){
+      REPLAY.selected = Number(info.replaySeq);
+      renderReplayPanel();
+      highlightReplayOrb(REPLAY.selected);
+    } else {
+      showMirror(info);
+    }
   }
 });
 
@@ -2786,7 +2868,7 @@ const COMPLETION_META = {
   partial:    { text:'部分达成', color:'#ffd23f', bg:'rgba(255,210,63,.10)' },
   need_input: { text:'待补输入', color:'#ffb13d', bg:'rgba(255,177,61,.10)' },
 };
-const TL_VERSION = 'v0.9.56';
+const TL_VERSION = 'v0.9.57';
 const TL_SESSION_STARTED = new Date().toISOString();
 
 /* ── v0.9.40 · 内部状态指纹凭据层（2D，诚实降级）─────────────────────
@@ -8797,12 +8879,309 @@ function animate(){
 }
 
 /* ── 初始化 ── */
+/* ══════════════════════════════════════════════════════════════════════
+   v0.9.57 · 账本回放入口（READ-ONLY REPLAY）
+   ────────────────────────────────────────────────────────────────────
+   把一份外部账本（驾驶舱 exportRuns 整包 / 裸 runs / thinking-map 落盘包）
+   投影成 3D 路径节点 + 会话全景面板。铁律：
+     · 只读投影——不改执行状态机、不写 _runs 真相源之外的东西、不新增完成信号；
+     · 不伪造——账本里没有的 exec.token / completion 就标「—」，不补 achieved；
+     · 位置诚实——节点坐标是按轮序的确定性扇形布局（非真实行驶轨迹），面板明说；
+     · 视野边界照 tail=6 算，掉出轮标「第 N 轮起」，与 renderSessionThread 同源。
+   入口：URL ?runs=<encodeURIComponent(JSON)> 或左上角「载入账本」按钮粘贴。
+   ══════════════════════════════════════════════════════════════════════ */
+const REPLAY = { active:false, runs:[], kept:[], realSeqs:[], selected:null };
+function replayParsePayload(text){
+  let data;
+  try { data = JSON.parse(text); }
+  catch(e){ throw new Error('JSON 解析失败：' + e.message); }
+  const runs = Array.isArray(data) ? data : (data && Array.isArray(data.runs) ? data.runs : null);
+  if (!runs || !runs.length) throw new Error('没找到 runs 数组（需整包 {runs:[...]} 或裸数组）');
+  return runs.map((r,i) => ({
+    run_id: String(r.run_id || ('r'+(i+1))),
+    seq: Number.isFinite(r.seq) ? r.seq : (i+1),
+    status: String(r.status || 'done'),
+    context: String(r.context || r.question || ''),
+    output: String(r.output || ''),
+    label: String(r.label || r.branch_label || ''),
+    parent_run_id: r.parent_run_id || null,
+    exec: (r.exec && typeof r.exec === 'object') ? {
+      source: String(r.exec.source || '—'),
+      ok: !!r.exec.ok,
+      tokens: Number.isFinite(r.exec.tokens) ? r.exec.tokens : null,
+      completion: String(r.exec.completion || ''),
+      decorative: !!r.exec.decorative,
+      synthesized: !!r.exec.synthesized,
+    } : { source:'—', ok:false, tokens:null, completion:'', decorative:false, synthesized:false },
+  }));
+}
+// 真实轮判据与 digestRealRuns 同源：status=done + source=llm + 有输出 + 非演示/综合。
+function replayRealSeqs(runs){
+  return runs.filter(r => r.status === 'done' && r.exec.source === 'llm'
+    && String(r.output||'').trim() && !r.exec.decorative && !r.exec.synthesized)
+    .map(r => r.seq);
+}
+function replayDropSeq(seq, runs){
+  const real = replayRealSeqs(runs);
+  for (const s of real){
+    if (s <= seq) continue;
+    const kept = real.filter(x => x <= s).slice(-6);
+    if (!kept.includes(seq)) return s;
+  }
+  return null;
+}
+// 确定性紧凑布局：沿前方近弧按 seq 展开，收窄到平视总览可覆盖的范围。
+// 仅示意「轮次顺序」，不是真实轨迹——面板已明确标注。
+function replayNodePos(i, n){
+  const t = n <= 1 ? 0 : i/(n-1);
+  const ang = -0.62 + t*1.24;              // 前方 ±36° 扇形（收窄，避免节点跑出视野）
+  const radius = 11 + t*5;                 // 11→16m（紧凑，平视能覆盖整条弧）
+  return [Math.sin(ang)*radius, 0, -Math.cos(ang)*radius];
+}
+function replayColor(r, inView, isReal){
+  if (!isReal) return '#8fa3c8';           // 非真实轮（clarify/failed/演示/综合）灰蓝
+  return inView ? '#34f5a0' : '#ffd23f';   // 视野内绿 / 已掉出琥珀
+}
+function renderReplayPanel(){
+  const panel = document.getElementById('replayPanel');
+  const body = document.getElementById('rpBody');
+  const note = document.getElementById('rpNote');
+  if (!panel || !body) return;
+  const runs = REPLAY.runs, kept = new Set(REPLAY.kept), real = new Set(REPLAY.realSeqs);
+  const inView = runs.filter(r => real.has(r.seq) && kept.has(r.seq)).length;
+  const dropped = runs.filter(r => real.has(r.seq) && !kept.has(r.seq)).length;
+  const nonReal = runs.length - real.size;
+  const sum = '<div class="rp-sum">'
+    + `<span>共 ${runs.length} 轮</span>`
+    + `<span>真实 ${real.size} 轮</span>`
+    + `<span>视野内 ${inView}</span>`
+    + `<span class="warn">已掉出 ${dropped}</span>`
+    + (nonReal ? `<span class="warn">非真实 ${nonReal}</span>` : '')
+    + '</div>';
+  const rows = runs.map(r => {
+    const isReal = real.has(r.seq);
+    let tag = '<span class="rp-tag never">不进摘要</span>';
+    if (isReal && kept.has(r.seq)) tag = '<span class="rp-tag in">视野内</span>';
+    else if (isReal){
+      const d = replayDropSeq(r.seq, runs);
+      tag = `<span class="rp-tag out">掉出${d ? '（第'+d+'轮起）' : ''}</span>`;
+    }
+    const comp = (COMPLETION_META[r.exec.completion] || {}).text || '';
+    const meta = `来源 ${escHtml(r.exec.source)} · token ${r.exec.tokens==null?'—':r.exec.tokens}`
+      + (comp ? ' · ' + escHtml(comp) : '')
+      + (r.exec.decorative ? ' · 演示模拟' : '')
+      + (r.exec.synthesized ? ' · 综合终版' : '');
+    const one = String(r.output||'').replace(/\s+/g,' ').slice(0,40) || '（无文本产出）';
+    return `<div class="rp-run ${REPLAY.selected===r.seq?'sel':''}" data-seq="${r.seq}">`
+      + `<div class="rp-r1"><span class="rp-seq">#${r.seq}</span>${tag}`
+      + `<span class="rp-q">${escHtml(r.context||one)}</span></div>`
+      + `<div class="rp-r2">${meta} · ${escHtml(one)}</div></div>`;
+  }).join('');
+  let detail = '';
+  const sel = runs.find(r => r.seq === REPLAY.selected);
+  if (sel){
+    const isReal = real.has(sel.seq);
+    const drop = isReal && !kept.has(sel.seq) ? replayDropSeq(sel.seq, runs) : null;
+    detail = '<div class="rp-detail">'
+      + `<div class="rp-kv">第 ${sel.seq} 轮 · run_id ${escHtml(sel.run_id)} · ${escHtml(sel.status)}</div>`
+      + `<div>问题：${escHtml(sel.context || '—')}</div>`
+      + `<div class="rp-kv">来源 ${escHtml(sel.exec.source)} · token ${sel.exec.tokens==null?'—':sel.exec.tokens}`
+      + ` · 达成度 ${escHtml((COMPLETION_META[sel.exec.completion]||{}).text || sel.exec.completion || '—')}</div>`
+      + (drop ? `<div class="rp-kv">模型视野：第 ${drop} 轮起掉出</div>` : '')
+      + `<div>产出：${escHtml(String(sel.output||'—').slice(0,220))}</div>`
+      + '</div>';
+  }
+  body.innerHTML = sum + rows + detail;
+  body.querySelectorAll('.rp-run').forEach(el => {
+    el.addEventListener('click', () => {
+      REPLAY.selected = Number(el.dataset.seq);
+      renderReplayPanel();
+      highlightReplayOrb(REPLAY.selected);
+    });
+  });
+  if (note) note.innerHTML = '只读投影：节点位置是按轮序的确定性示意布局（非真实行驶轨迹）。'
+    + '来源/token/达成度严格照账本原样显示，缺字段标「—」不补造；视野边界按 tail=6 算。'
+    + '本面板不证明用户感到进展，P4 可感知性【真人】待验。';
+  panel.classList.add('show');
+}
+// 回放总览取景：把视线对准节点弧线中心，机位仍由 rail 逻辑管（不破坏 3D 不变量）。
+// 只设 cam.yaw 状态量（与行驶无关的只读回放态），manualCamDirty 保持不被 animate 拉回。
+function replayFrameCamera(){
+  if (!REPLAY.runs.length || typeof cam === 'undefined') return;
+  const pts = REPLAY.runs.map((_,i) => replayNodePos(i, REPLAY.runs.length));
+  const cx = pts.reduce((s,p)=>s+p[0],0)/pts.length;
+  const cz = pts.reduce((s,p)=>s+p[2],0)/pts.length;
+  const yaw = Math.atan2(cz, cx);          // _camFollowH=(cos yaw,0,sin yaw)
+  // 回放节点不在 journey 轨道里（避免污染真实执行），_railPoints()<2 走直线回退公式：
+  //   机位 = currentPos − forward(camAnchorYaw) × dist。令 anchor=-π/2 把机位退到起点后方 +z，
+  //   视线 yaw 也指向 -z 的弧线中心，于是整条回放弧在 22–27m 外完整入画（不贴脸）。
+  camAnchorYaw = camAnchorYawT = -Math.PI/2;
+  cam.yaw = cam.yawT = -Math.PI/2;
+  cam.pitch = cam.pitchT = -0.22;          // 轻俯视：把地面节点抬到画面中央
+  cam.dist = cam.distT = 12;
+  if (typeof manualCamDirty !== 'undefined') { try { manualCamDirty = true; } catch(e){} }
+}
+function highlightReplayOrb(seq){
+  // 回放总览：选中球放大、其余还原，不改变相机（避免总览机位被单个节点带走）。
+  journeyOrbs.forEach(orb => {
+    if (orb.userData.replaySeq != null){
+      orb.scale.setScalar(orb.userData.replaySeq === seq ? 1.4 : 1);
+    }
+  });
+}
+let _replayGroup = null;
+function clearReplayNodes(){
+  // 回放用独立 group，清除时整组销毁，不碰 journey/起点/真实执行节点。
+  if (_replayGroup){
+    _replayGroup.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+    });
+    if (_replayGroup.parent) _replayGroup.parent.remove(_replayGroup);
+    _replayGroup = null;
+  }
+  // 只移除回放 orb（带 replaySeq），保留起点 orb[0] 与任何真实节点。
+  for (let i = journeyOrbs.length - 1; i >= 0; i--){
+    if (journeyOrbs[i].userData.replaySeq != null){
+      const orb = journeyOrbs[i];
+      if (orb.parent) orb.parent.remove(orb);
+      journeyOrbs.splice(i, 1);
+    }
+  }
+}
+// 回放专用大节点球 + 悬浮序号牌（近距可点，远距可读）——不走 addJourneyNode 的近距细管细球。
+function replaySeqSprite(text, color){
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = 'rgba(6,10,26,.88)';
+  ctx.strokeStyle = color; ctx.lineWidth = 3;
+  roundRect(ctx, 4, 8, 120, 48, 12); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = color; ctx.font = 'bold 30px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, 64, 33);
+  const tex = new THREE.CanvasTexture(cv); tex.needsUpdate = true;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
+  sp.scale.set(2.6, 1.3, 1);
+  return sp;
+}
+function loadReplayRuns(text){
+  const runs = replayParsePayload(text);
+  clearReplayNodes();
+  if (typeof clearHistoryTrail === 'function') clearHistoryTrail();
+  REPLAY.active = true;
+  REPLAY.runs = runs;
+  REPLAY.realSeqs = replayRealSeqs(runs);
+  REPLAY.kept = REPLAY.realSeqs.slice(-6);
+  REPLAY.selected = runs.length ? runs[runs.length-1].seq : null;
+  // 投影成 3D 节点：专用大球 + 细连线 + 悬浮序号牌（远距总览可读、可点）
+  _replayGroup = new THREE.Group();
+  roadGroup.add(_replayGroup);
+  const kept = new Set(REPLAY.kept), real = new Set(REPLAY.realSeqs);
+  const n = runs.length;
+  const pts = runs.map((_, i) => replayNodePos(i, n));
+  // 细连线（示意轮次顺序，非真实轨迹）
+  if (pts.length > 1){
+    for (let i = 1; i < pts.length; i++){
+      const tube = glowTube([pts[i-1], pts[i]], 0.055, '#3a6a8a', 0.5, 20);
+      _replayGroup.add(tube);
+    }
+  }
+  runs.forEach((r, i) => {
+    const isReal = real.has(r.seq), inView = kept.has(r.seq);
+    const color = replayColor(r, inView, isReal);
+    const p = pts[i];
+    // 大节点球（远距可读）
+    const orb = nodeOrb(color, 0.9);
+    orb.position.set(p[0], p[1], p[2]);
+    orb.userData.core.material.emissiveIntensity = 0.8;
+    orb.userData.replaySeq = r.seq;
+    orb.userData.mirror = {
+      label: `第${r.seq}轮 · ${r.context.slice(0,16)}`,
+      sub: isReal ? (inView ? '模型视野内' : '已掉出模型摘要')
+                  : (r.exec.decorative ? '演示模拟·非真实' : '不进摘要'),
+      color, replaySeq: r.seq,
+    };
+    _replayGroup.add(orb);
+    journeyOrbs.push(orb);   // 让 pickJourney 可拾取
+    // 悬浮序号牌：视野内绿 / 掉出琥珀 / 非真实灰，掉出轮加「↓」提示掉出
+    const tag = isReal ? (inView ? `✓${r.seq}` : `↓${r.seq}`) : `·${r.seq}`;
+    const sp = replaySeqSprite(tag, color);
+    sp.position.set(p[0], p[1] + 1.8, p[2]);
+    _replayGroup.add(sp);
+    if (REPLAY.selected === r.seq) orb.scale.setScalar(1.35);
+  });
+  replayFrameCamera();
+  renderReplayPanel();
+  document.getElementById('replayDrop')?.classList.remove('show');
+  showToast(`已载入 ${runs.length} 轮账本（只读回放，非真实执行）`, '#5ee0ff');
+  return { ok:true, runs:runs.length, kept:REPLAY.kept.length,
+    dropped:REPLAY.realSeqs.filter(s => !kept.has(s)).length };
+}
+function openReplayDrop(){
+  const el = document.getElementById('replayDrop');
+  const err = document.getElementById('replayErr');
+  if (err) err.textContent = '';
+  el?.classList.add('show');
+  document.getElementById('rdText')?.focus();
+}
+function bootReplayUI(){
+  document.getElementById('rpClose')?.addEventListener('click', () => {
+    document.getElementById('replayPanel')?.classList.remove('show');
+  });
+  document.getElementById('rdCancel')?.addEventListener('click', () => {
+    document.getElementById('replayDrop')?.classList.remove('show');
+  });
+  document.getElementById('rdGo')?.addEventListener('click', () => {
+    const txt = document.getElementById('rdText')?.value || '';
+    const err = document.getElementById('replayErr');
+    try { loadReplayRuns(txt); }
+    catch(e){ if (err) err.textContent = e.message; }
+  });
+  // 顶栏加「载入账本」按钮（复用 headbar 样式，不挤占现有控件）
+  const hb = document.getElementById('headbar');
+  if (hb){
+    const b = document.createElement('button');
+    b.textContent = '载入账本';
+    b.title = '粘贴一份 runs JSON 做只读回放';
+    b.style.cssText = 'pointer-events:auto;cursor:pointer;border:1px solid rgba(94,224,255,.35);'
+      + 'background:rgba(94,224,255,.12);color:#bfe9ff;border-radius:12px;'
+      + 'padding:3px 10px;font-size:10px;margin-left:8px;';
+    b.addEventListener('click', openReplayDrop);
+    hb.appendChild(b);
+  }
+  // URL ?runs= 自动载入（账本全在 URL，纯前端）
+  try {
+    const p = new URLSearchParams(location.search).get('runs');
+    if (p) loadReplayRuns(decodeURIComponent(p));
+  } catch(e){
+    showToast('账本回放载入失败：' + e.message, '#ff8a8a');
+  }
+  // URL ?runsFile=<同源静态json> 自动载入（短链接，fetch 静态文件，不碰 /api）
+  const rf = new URLSearchParams(location.search).get('runsFile');
+  if (rf){
+    fetch(rf, {cache:'no-store'})
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(txt => loadReplayRuns(txt))
+      .catch(e => showToast('账本文件载入失败：' + e.message, '#ff8a8a'));
+  }
+  // 暴露只读测试钩子
+  window.__cockpitReplay = {
+    load: loadReplayRuns,
+    get state(){ return { active:REPLAY.active, runs:REPLAY.runs.slice(),
+      kept:REPLAY.kept.slice(), realSeqs:REPLAY.realSeqs.slice() }; },
+    parse: replayParsePayload,
+  };
+}
+
 function init(){
   roadGroup = new THREE.Group();
   world.add(roadGroup);
 
   const startNode = { pos: [0, 0, 0], label: '开始', sub: '', color: '#5ee0ff' };
   addJourneyNode(startNode);
+
+  // v0.9.57：账本回放入口（URL ?runs= 自动载入 / 顶栏按钮粘贴）
+  bootReplayUI();
 
   document.getElementById('sendBtn').addEventListener('click', sendMessage);
   // v0.9.37：新提问 / 补充当前会话 意图切换
