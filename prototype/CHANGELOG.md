@@ -7,6 +7,32 @@
 
 ---
 
+## v0.9.59 · 2026-11-30 · 真实对话流联动：3D 直接读 WorkBuddy 会话日志
+
+用户问「理想状态下，我在对话框做什么、3D 应该同时发生什么」。查证发现关键事实：
+WorkBuddy 把真实对话流实时写进本地 `~/.workbuddy/projects/<slug>/<sessionId>.jsonl`
+（user_query 原话 / function_call 真实工具名+参数 / function_call_result 结果 / assistant 回答 / 时间戳）。
+此前 v0.9.58 的「助手手动写 live 账本」是自说自话，不是真联动——本版改为直连真实事件流。
+
+- 后端 `backend/session_stream.py`：纯函数投影器，会话 jsonl → 账本 runs。按意图轮分段
+  （每轮=你的提问 1 + 真实工具采样≤4 + 助手结论 1），相邻重复提问去重，思考过程不画。
+  诚实标注：intent=source:user、tool=source:tool、answer=source:assistant，**不冒充 llm**。
+- 后端 `server.py` 新增只读路由 `/api/session-stream/{name}?tail=&tools=`：白名单限定
+  `projects/<slug>/<sessionId>.jsonl`，防目录穿越；投影在 worker 线程跑，不阻塞事件循环。
+- 前端 `?stream=<sessionId>`：轮询真实流，Q=提问(蓝)/T=工具(绿✓红✗)/A=回答(青)，
+  工具成功执行按 P1 硬证据计入「真实」（比 llm 自证更硬），tail=6 视野同源；
+  增量静默重绘/保机位/无变化不重绘。原 `?live=`（手动账本）降级为兜底，保留兼容。
+- 语义修正 `replayRealSeqs`：stream 模式下 tool(ok)+answer(有输出) 计入真实轮，
+  但仍原样显示 source，不改成 llm。
+- 布局：节点多时扇形展开 + 双圈纵深 + 阶梯抬升，避免几十事件挤成一条水平线。
+- 测试 `test_session_stream.js` 10/10：初始 4 节点（提问+2工具+回答）、类型正确、
+  不冒充 llm、追加事件后自动长节点、机位不跳、零报错。
+- 回归全绿：replay 17/17、live_replay 9/9、rail_camera 14/14、calm_motion、
+  view_horizon 20/20、mindmap 19/19。repo↔LIVE md5 一致。
+
+诚实边界：只读投影，不写会话、不改执行链、不新增完成信号；节点位置是按轮序示意布局非真实轨迹；
+读的是本地会话日志真实事件，不等于「用户感到进展」——P4 可感知性仍【真人】待验。
+
 ## v0.9.58 · 2026-11-30 · 3D live 联动：从「死账本回放」到「跟对话同步生长」
 
 用户连续反馈："刚调用 skill 没有弹出 3D"→（修复弹窗后）"3D 界面根本与对话不联动"。**根因：v0.9.57 回放的是一份静态账本，与当前 WorkBuddy 对话没有任何因果通道——3D 是孤岛，恰是 P4 可感知性的反面证据。** 本版做唯一诚实的联动：

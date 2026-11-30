@@ -2868,7 +2868,7 @@ const COMPLETION_META = {
   partial:    { text:'部分达成', color:'#ffd23f', bg:'rgba(255,210,63,.10)' },
   need_input: { text:'待补输入', color:'#ffb13d', bg:'rgba(255,177,61,.10)' },
 };
-const TL_VERSION = 'v0.9.58';
+const TL_VERSION = 'v0.9.59';
 const TL_SESSION_STARTED = new Date().toISOString();
 
 /* ── v0.9.40 · 内部状态指纹凭据层（2D，诚实降级）─────────────────────
@@ -8906,6 +8906,8 @@ function replayParsePayload(text){
     output: String(r.output || ''),
     label: String(r.label || r.branch_label || ''),
     parent_run_id: r.parent_run_id || null,
+    kind: String(r.kind || ''),   // v0.9.59 真实对话流: intent/tool/answer
+    ts: Number.isFinite(r.ts) ? r.ts : null,
     exec: (r.exec && typeof r.exec === 'object') ? {
       source: String(r.exec.source || '—'),
       ok: !!r.exec.ok,
@@ -8917,10 +8919,18 @@ function replayParsePayload(text){
   }));
 }
 // 真实轮判据与 digestRealRuns 同源：status=done + source=llm + 有输出 + 非演示/综合。
+// v0.9.59 真实对话流：工具成功执行(source=tool, ok) 是比 llm 自证更硬的 P1 证据，
+// 助手回答(source=assistant, 有输出) 也是真实产出；两者在 stream 模式下计入"真实"，
+// 仍不冒充 llm（exec.source 原样显示），仅用于视野/tail=6 着色。
 function replayRealSeqs(runs){
-  return runs.filter(r => r.status === 'done' && r.exec.source === 'llm'
-    && String(r.output||'').trim() && !r.exec.decorative && !r.exec.synthesized)
-    .map(r => r.seq);
+  const hasStream = runs.some(r => !!r.kind);
+  return runs.filter(r => {
+    if (r.status !== 'done' || r.exec.decorative || r.exec.synthesized) return false;
+    if (hasStream && (r.kind === 'tool' || r.kind === 'answer')){
+      return r.exec.ok && String(r.output||'').trim();
+    }
+    return r.exec.source === 'llm' && String(r.output||'').trim();
+  }).map(r => r.seq);
 }
 function replayDropSeq(seq, runs){
   const real = replayRealSeqs(runs);
@@ -8935,11 +8945,31 @@ function replayDropSeq(seq, runs){
 // 仅示意「轮次顺序」，不是真实轨迹——面板已明确标注。
 function replayNodePos(i, n){
   const t = n <= 1 ? 0 : i/(n-1);
-  const ang = -0.62 + t*1.24;              // 前方 ±36° 扇形（收窄，避免节点跑出视野）
-  const radius = 11 + t*5;                 // 11→16m（紧凑，平视能覆盖整条弧）
-  return [Math.sin(ang)*radius, 0, -Math.cos(ang)*radius];
+  // 节点越多，扇形越宽（±36°→±70°）、半径跨度越大（11-16m→9-22m），
+  // 避免几十个真实事件挤成一排重叠；取景由 replayFrameCamera 按弧线中心自适应。
+  const density = Math.min(1, Math.max(0, (n - 12) / 30));
+  const halfAng = 0.62 + density*0.60;     // 0.62→1.22 rad (±36°→±70°)
+  const ang = -halfAng + t*2*halfAng;
+  const r0 = 11 - density*2, r1 = 16 + density*7;
+  const radius = r0 + t*(r1-r0);
+  // 双圈 + 阶梯抬升：节点多时奇偶径向错开（内圈/外圈），并按 seq 每 4 个抬一档，
+  // 让平视时节点在纵深和高度两个方向都错开，不重叠成一条线。
+  // 拾取靠 raycaster 打球本身，位移不影响。
+  const lane = (i % 2) ? -1 : 1;                    // 内圈/外圈
+  const radialShift = density > 0.2 ? lane * (1.4 + density*1.4) : 0;
+  const r = Math.max(6, radius + radialShift);
+  const tier = density > 0.25 ? Math.floor(i / 4) % 4 : 0;
+  const y = tier * 0.9 * density;
+  return [Math.sin(ang)*r, y, -Math.cos(ang)*r];
 }
 function replayColor(r, inView, isReal){
+  // v0.9.59 真实对话流：按事件类型着色，工具成功=绿、掉出=琥珀、提问=蓝青、失败=红。
+  if (r.kind === 'intent') return '#5ee0ff';             // 你的提问：意图节点
+  if (r.kind === 'answer') return '#7fe3d0';             // 助手回答：结论节点
+  if (r.kind === 'tool'){
+    if (!r.exec.ok) return '#ff6b6b';                     // 工具失败：红
+    return inView ? '#34f5a0' : '#ffd23f';                // 工具成功：视野内绿 / 掉出琥珀
+  }
   if (!isReal) return '#8fa3c8';           // 非真实轮（clarify/failed/演示/综合）灰蓝
   return inView ? '#34f5a0' : '#ffd23f';   // 视野内绿 / 已掉出琥珀
 }
@@ -8973,8 +9003,10 @@ function renderReplayPanel(){
       + (r.exec.decorative ? ' · 演示模拟' : '')
       + (r.exec.synthesized ? ' · 综合终版' : '');
     const one = String(r.output||'').replace(/\s+/g,' ').slice(0,40) || '（无文本产出）';
+    const typeBadge = REPLAY.live.stream && r.kind
+      ? `<span class="rp-tag ${r.kind==='intent'?'in':r.kind==='tool'?(r.exec.ok?'in':'out'):'never'}">${r.kind==='intent'?'Q':r.kind==='tool'?'T':'A'}</span>` : '';
     return `<div class="rp-run ${REPLAY.selected===r.seq?'sel':''}" data-seq="${r.seq}">`
-      + `<div class="rp-r1"><span class="rp-seq">#${r.seq}</span>${tag}`
+      + `<div class="rp-r1"><span class="rp-seq">#${r.seq}</span>${typeBadge}${tag}`
       + `<span class="rp-q">${escHtml(r.context||one)}</span></div>`
       + `<div class="rp-r2">${meta} · ${escHtml(one)}</div></div>`;
   }).join('');
@@ -9000,7 +9032,12 @@ function renderReplayPanel(){
       highlightReplayOrb(REPLAY.selected);
     });
   });
-  if (note) note.innerHTML = REPLAY.live.active
+  if (note) note.innerHTML = REPLAY.live.stream
+    ? '● 真实对话流联动：Q=你的提问(蓝)、T=工具调用(绿✓/红✗)、A=助手回答(青)。'
+      + '数据源是 WorkBuddy 会话日志的真实事件流，你发消息/我调工具都会自动长节点；'
+      + '按意图轮分段、每轮工具采样≤4。节点位置是按轮序的示意布局（非真实轨迹），'
+      + '不冒充 llm 执行链、不写会话、不新增完成信号——P4 可感知性【真人】待验。'
+    : REPLAY.live.active
     ? '● 实时联动：本场对话每完成一步真实工作，助手把带凭据的一步写入账本，节点随之长出。'
       + '节点位置是按轮序的示意布局（非真实轨迹）；来源/达成度照账本原样、缺字段标「—」。'
       + '这是助手写入的进展投影，不是模型执行链自动产生——P4 可感知性【真人】待验。'
@@ -9022,8 +9059,11 @@ function replayFrameCamera(){
   //   视线 yaw 也指向 -z 的弧线中心，于是整条回放弧在 22–27m 外完整入画（不贴脸）。
   camAnchorYaw = camAnchorYawT = -Math.PI/2;
   cam.yaw = cam.yawT = -Math.PI/2;
-  cam.pitch = cam.pitchT = -0.22;          // 轻俯视：把地面节点抬到画面中央
-  cam.dist = cam.distT = 12;
+  // 节点多时加大俯角：俯瞰才看得出弧线铺开，平视会把地面节点压成一条扁带。
+  const density = Math.min(1, Math.max(0, (REPLAY.runs.length - 9) / 24));
+  cam.pitch = cam.pitchT = -0.22 - density*0.30;   // -0.22→-0.52 rad
+  const dist = 12 + density*8;             // 12→20m
+  cam.dist = cam.distT = dist;
   if (typeof manualCamDirty !== 'undefined') { try { manualCamDirty = true; } catch(e){} }
 }
 function highlightReplayOrb(seq){
@@ -9096,21 +9136,28 @@ function loadReplayRuns(text, opts){
     const isReal = real.has(r.seq), inView = kept.has(r.seq);
     const color = replayColor(r, inView, isReal);
     const p = pts[i];
-    // 大节点球（远距可读）
-    const orb = nodeOrb(color, 0.9);
+    // v0.9.59 真实流：意图球更大、工具球略小，视觉上分得清「你问的」和「我做的」
+    const isStream = !!r.kind;
+    const isIntent = r.kind === 'intent';
+    const orb = nodeOrb(color, isIntent ? 1.05 : (isStream ? 0.72 : 0.9));
     orb.position.set(p[0], p[1], p[2]);
     orb.userData.core.material.emissiveIntensity = 0.8;
     orb.userData.replaySeq = r.seq;
+    const kindLabel = r.kind === 'intent' ? '你的提问' : r.kind === 'tool'
+      ? ('工具调用' + (r.exec.ok ? '✓' : '✗')) : r.kind === 'answer' ? '助手回答' : '';
     orb.userData.mirror = {
-      label: `第${r.seq}轮 · ${r.context.slice(0,16)}`,
-      sub: isReal ? (inView ? '模型视野内' : '已掉出模型摘要')
-                  : (r.exec.decorative ? '演示模拟·非真实' : '不进摘要'),
+      label: `${kindLabel ? kindLabel+' · ' : '第'+r.seq+'轮 · '}${r.context.slice(0,16)}`,
+      sub: isStream ? (inView || !isReal ? kindLabel : '视野内真实执行')
+                    : (isReal ? (inView ? '模型视野内' : '已掉出模型摘要')
+                              : (r.exec.decorative ? '演示模拟·非真实' : '不进摘要')),
       color, replaySeq: r.seq,
     };
     _replayGroup.add(orb);
     journeyOrbs.push(orb);   // 让 pickJourney 可拾取
     // 悬浮序号牌：视野内绿 / 掉出琥珀 / 非真实灰，掉出轮加「↓」提示掉出
-    const tag = isReal ? (inView ? `✓${r.seq}` : `↓${r.seq}`) : `·${r.seq}`;
+    const tag = isStream
+      ? (r.kind === 'intent' ? `Q${r.seq}` : r.kind === 'tool' ? `T${r.seq}` : `A${r.seq}`)
+      : (isReal ? (inView ? `✓${r.seq}` : `↓${r.seq}`) : `·${r.seq}`);
     const sp = replaySeqSprite(tag, color);
     sp.position.set(p[0], p[1] + 1.8, p[2]);
     _replayGroup.add(sp);
@@ -9179,6 +9226,55 @@ function startLiveReplay(name){
     },
   };
 }
+// v0.9.59 · 真实对话流联动：?stream=<sessionId> 轮询 /api/session-stream，
+// WorkBuddy 会话日志每次推进（你发消息/我调工具/出结果）自动长节点。只读投影，不写会话。
+function startSessionStream(name, tail, tools){
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(name)){
+    showToast('stream 会话名非法', '#ff8a8a'); return;
+  }
+  const url = '/api/session-stream/' + encodeURIComponent(name)
+    + '?tail=' + (tail||6) + '&tools=' + (tools==null?4:tools);
+  REPLAY.live.active = true;
+  REPLAY.live.name = name;
+  REPLAY.live.stream = true;
+  const tick = (first) => {
+    fetch(url, {cache:'no-store'})
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(data => {
+        if (data && data.ok === false) throw new Error(data.error || 'stream error');
+        REPLAY.live.ticks++;
+        const runs = (data && data.runs) || [];
+        if (!runs.length) return;
+        // 签名用 seq+kind+context，避免工具结果文本微调造成抖动重绘
+        const sig = runs.length + ':' + runs.map(x => x.seq+'.'+x.kind).join(',');
+        if (sig === REPLAY.live.lastSig) return;
+        const before = REPLAY.runs.length;
+        const prevSel = REPLAY.selected;
+        REPLAY.live.lastSig = sig;
+        const txt = JSON.stringify(data);
+        loadReplayRuns(txt, {
+          silent: !first, keepCamera: !first, keepSelected: prevSel,
+        });
+        REPLAY.live.note = data.note || '';
+        if (!first && REPLAY.runs.length > before){
+          showToast(`对话推进：第 ${REPLAY.runs.length} 个事件已上屏`, '#34f5a0');
+        }
+      })
+      .catch(e => { if (first) showToast('对话流载入失败：' + e.message, '#ff8a8a'); });
+  };
+  tick(true);
+  if (REPLAY.live.timer) clearInterval(REPLAY.live.timer);
+  REPLAY.live.timer = setInterval(() => tick(false), LIVE_FEED_MS);
+  window.__cockpitLive = {
+    refresh: () => tick(false),
+    stop: () => { if (REPLAY.live.timer){ clearInterval(REPLAY.live.timer); REPLAY.live.timer = null; } },
+    get state(){
+      return { active:REPLAY.live.active, name:REPLAY.live.name, stream:true,
+        ticks:REPLAY.live.ticks, runs:REPLAY.runs.length, kept:REPLAY.kept.slice(),
+        selected:REPLAY.selected };
+    },
+  };
+}
 function bootReplayUI(){
   document.getElementById('rpClose')?.addEventListener('click', () => {
     document.getElementById('replayPanel')?.classList.remove('show');
@@ -9219,9 +9315,15 @@ function bootReplayUI(){
       .then(txt => loadReplayRuns(txt))
       .catch(e => showToast('账本文件载入失败：' + e.message, '#ff8a8a'));
   }
-  // URL ?live=<name> 实时联动：轮询 live 账本，随对话推进长节点
+  // URL ?stream=<sessionId> 真实对话流联动：轮询 WorkBuddy 会话日志投影（v0.9.59，全自动）
+  const st = new URLSearchParams(location.search).get('stream');
+  if (st && !new URLSearchParams(location.search).get('runs') && !rf){
+    const q = new URLSearchParams(location.search);
+    startSessionStream(st, Number(q.get('tail'))||6, q.get('tools')==null?4:Number(q.get('tools')));
+  }
+  // URL ?live=<name> 实时联动：轮询 live 账本（助手手动写入，降级方案）
   const lv = new URLSearchParams(location.search).get('live');
-  if (lv && !new URLSearchParams(location.search).get('runs') && !rf){
+  if (lv && !st && !new URLSearchParams(location.search).get('runs') && !rf){
     startLiveReplay(lv);
   }
   // 暴露只读测试钩子

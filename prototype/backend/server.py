@@ -393,6 +393,34 @@ async def replay_runs(name: str):
                         headers={"Cache-Control": "no-store"})
 
 
+# ── v0.9.59 · 真实对话流投影（只读）────────────────────────────────────
+# 3D 驾驶舱 ?stream=<sessionId> 轮询本路由：WorkBuddy 会话 jsonl → 账本 runs。
+# 数据源是 WorkBuddy 自己写的真实事件流，不写会话、不改执行链、不新增完成信号。
+# 白名单限定 projects/<slug>/<sessionId>.jsonl，杜绝目录穿越；投影器在 worker 线程跑避免阻塞事件循环。
+@app.get("/api/session-stream/{name}")
+async def session_stream(name: str, tail: int = 6, tools: int = 4):
+    import asyncio
+    try:
+        from session_stream import resolve_session_path, project
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "projector unavailable: " + str(e)}, status_code=500)
+    try:
+        fp = resolve_session_path(name)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    if not fp.is_file():
+        return JSONResponse({"ok": False, "error": "session not found"}, status_code=404)
+    tail = max(1, min(12, tail))
+    tools = max(0, min(8, tools))
+    try:
+        payload = await asyncio.to_thread(project, fp, tail_intents=tail, tools_per_intent=tools)
+        payload["ok"] = True
+        payload["session"] = name
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "project failed: " + str(e)}, status_code=500)
+
+
 # 静态文件：three.js 本地库
 app.mount("/vendor", StaticFiles(directory=PROJECT_DIR / "vendor"), name="vendor")
 

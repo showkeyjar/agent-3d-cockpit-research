@@ -8,19 +8,28 @@ agent_created: true
 
 # 进展真实性审计与思考地图
 
-## 零、硬性交付（读到这里先停：3D 必须弹出，且必须是「跟对话联动的活界面」）
+## 零、硬性交付（读到这里先停：3D 必须弹出，且必须是「真实对话流联动」）
 
 > **用户点这个技能，第一诉求是「看见一个跟当前对话联动的 3D 界面」，不是读报告，也不是回放一份死账本。**
-> 用户 2026-11-30 三次反馈：「3D 出不来，只是给结果加了个思维导图」「刚调用了 skill，并没有弹出 3D」「3D 界面根本与对话不联动」。
-> 因此本技能把「弹出联动的 3D」升级为**首要硬性交付**：
+> 用户 2026-11-30 三次反馈：「3D 出不来」「没弹出 3D」「3D 界面根本与对话不联动」。
+> v0.9.59 查证到关键事实：WorkBuddy 把真实对话流实时写进本地 session jsonl
+> （`~/.workbuddy/projects/d-code-ai-agent-3d-cockpit-research/<sessionId>.jsonl`），
+> 含你的原话、助手每个工具调用+结果、时间戳。所以**全自动联动已能做到**，不再靠助手手动记账。
 
-1. **必须先调用 `present_files` 打开 3D 的 `?live=<name>` 联动 URL**（见第五节第 4 步），让 3D 驾驶舱显示出发光节点路径。
-2. **必须用 live 模式，不要用死账本回放**：`?live=<name>` 会短轮询 live 账本，助手每完成一步真实工作就用 `live_append.py` 追加一条带凭据的 run，3D 实时长出新节点——用户能看到「我的行动 → 3D 变化」的因果。**只回放一份静态 `?runsFile=` 账本 = 用户明确否定的「脱节」形态**。
+1. **必须先调用 `present_files` 打开 3D 的 `?stream=<sessionId>` URL**（见第五节第 4 步），
+   让 3D 驾驶舱直接读 WorkBuddy 真实对话流——你发消息、助手调工具都会自动长节点。
+2. **必须用 `?stream=` 真实流，不要用 `?live=` 手动账本，更不要用死账本 `?runsFile=`**：
+   - `?stream=<sessionId>`（首选·全自动）：3D 轮询 `/api/session-stream`，数据源是 WorkBuddy 自己写的真实事件流。
+   - `?live=<name>`（降级·手动）：助手用 `live_append.py` 一步步写账本；仅当 stream 路由不可用时用。
+   - `?runsFile=`（最次·单次快照）：静态回放，**= 用户明确否定的「脱节」形态**，除非用户只要一次性快照否则不用。
 3. **严禁**只输出 Mermaid/文字报告就结束——那是用户明确否定的失败形态。文字报告只能作为 3D 之后的补充。
 4. 只有两种情况允许跳过 3D：① 8770 后端确实没起（要先 curl 确认，不是猜）；② 用户明确说"这次只要文字"。跳过时必须如实说明原因，不得静默省略。
-5. 打开顺序：**先**生成 live 会话名 → **先**用 `live_append.py` 写入第 1 步（诊断/起点）→ `present_files` 打开 `?live=<name>` → 之后每完成一个实质步骤就追加一步，让 3D 持续生长 → **最后**在对话里给审计/视野摘要 + 诚实边界。不要反过来。
+5. 打开顺序：**先**确认 8770 在跑 → `present_files` 打开 `?stream=<sessionId>` → 3D 自动读真实对话流、随对话生长 → **再**在对话里给审计/视野摘要 + 诚实边界。不要反过来。
 
-> **诚实边界（不可越）**：WorkBuddy 对话流没有开放给本地页面，**做不到「用户打字 → 3D 自动变」这种全自动联动**。这里做的是唯一诚实的反向联动——助手把「自己刚完成的、带真实凭据的一步」写进账本，3D 轮询到即长节点。`live_append.py` 写的 source 是 `assistant` 不是 `llm`：按项目判据这不是"模型执行链真实轮"，3D 里显示为「不进摘要」灰蓝，这是纪律不是 bug。不读会话、不伪造凭据、不新增完成信号。P4 可感知性仍【真人】待验。
+> **诚实边界（不可越）**：`?stream=` 读的是本地会话日志的**只读投影**，不写会话、不改执行链、不新增完成信号。
+> 节点类型：Q=你的提问(source:user)、T=真实工具调用+结果(source:tool)、A=助手回答(source:assistant)，
+> **一律不冒充 llm 执行链**。工具成功执行按 P1 硬证据计入「真实」（比 llm 自证更硬，因为带真实工具名/参数/结果/时间戳），但 source 原样显示。
+> 节点位置是按轮序的确定性示意布局（非真实轨迹），思考过程不画。P4 可感知性仍【真人】待验。
 
 ## 一、这个技能解决什么
 
@@ -63,10 +72,14 @@ thinking-map 是注册在 `~/.workbuddy/mcp.json` 的**自定义 MCP server**，
 1. 确认输入：拿到 `runs_json`。没有就先向用户索取导出的账本，或用明确的构造数据并声明。
 2. `ToolSearch` 发现 `mcp__thinking-map__session_report`（本会话若搜不到，提示用户重开连接器刷新工具缓存——新工具在信任时缓存）。
 3. `DeferExecuteTool` 调用 `session_report`，传入 `runs_json` 与可选的 `question`。默认 `persist=false`（只读）；用户要留存才传 `persist=true` 并给 `filename`。
-4. **【不可跳过·本次调用的核心交付】用 `present_files` 打开联动的 3D（live 模式优先）**：
+4. **【不可跳过·本次调用的核心交付】用 `present_files` 打开联动的 3D（真实流优先）**：
    - 这是硬动作，不是"默认呈现"的可选项。做完第 3 步后先完成本步再写文字报告。禁止跳过、禁止只给文字兜底（除非 8770 没起，见末条）。
    - 先确认 8770 后端在跑：`curl -s --noproxy '*' -o /dev/null -w "%{http_code}" http://127.0.0.1:8770/` 返回 200 即可（**绕过代理**；不要等 /api/health，它探 8083 忙时慢 4s，但页面 7ms 秒开与该延迟无关）。
-   - **live 联动方案（默认，v0.9.58，用户明确要「跟对话联动的活界面」）**：
+   - **★ 真实对话流方案（首选·全自动，v0.9.59）**：
+     1. 当前会话 ID 就是本会话 `<sessionId>`（本环境为 `5988fb64-c0f6-4f57-a7c9-70c84440e93c`；也可从 `~/.workbuddy/projects/d-code-ai-agent-3d-cockpit-research/` 下找最新修改的 `.jsonl` 文件名）。
+     2. **立即**调用 `present_files`，`files` 传 `http://127.0.0.1:8770/?stream=<sessionId>&tail=6&tools=2`，`cwd` 传 `D:/code/ai/agent-3d-cockpit-research`。
+     3. 3D 每 1.5s 轮询 `/api/session-stream`，直接读 WorkBuddy 会话日志——**你发消息、助手调工具、出结果都自动长节点**，无需手动写账本。Q=你的提问(蓝)、T=真实工具(绿✓/红✗)、A=助手回答(青)，每轮按 tail=6 标视野内/掉出。验证：`curl -s --noproxy '*' "http://127.0.0.1:8770/api/session-stream/<sessionId>?tail=6&tools=2"` 返回 `{"ok":true,"runs":[...]}`。
+   - **live 手动账本方案（降级，v0.9.58）**：仅当 `/api/session-stream` 不可用时使用：
      1. 生成一个 live 会话名，如 `live-<任务关键词>-<MMDD>`（白名单 `^[A-Za-z0-9_-]{1,80}$`）。
      2. 用写入通道 push 第 1 步（诊断/起点，必须带真实凭据）：
         `D:/tools/Python312/python.exe D:/code/ai/agent-3d-cockpit-research/workbuddy-mcp/live_append.py --name <name> --context "<这步做了什么>" --output "<真实凭据：文件/测试/工具结果>"`
@@ -74,7 +87,7 @@ thinking-map 是注册在 `~/.workbuddy/mcp.json` 的**自定义 MCP server**，
      4. 之后**每完成一个实质步骤**就再调一次 `live_append.py` 追加一步——3D 每 1.5s 轮询，账本多一条就长一个节点，顶部提示「对话推进：第 N 步已上屏」。这就是用户要的因果联动。
      5. 只做单次快照审计、不需要联动时，才降级用静态 `?runsFile=/api/replay-runs/<name>`（把账本放 `LIVE/replay/<name>.json`）——但记住用户已明确说死账本回放=脱节，能 live 就 live。
    - 长链接（极简一次性）：`http://127.0.0.1:8770/?runs=<encodeURIComponent(JSON.stringify(runs))>`，账本全在 URL。
-   - live/回放都不依赖 WS/8083/执行链；模型忙也能看。limit：live 写的是助手进展投影（source=assistant，显示为"不进摘要"灰蓝），不是模型执行链证据。
+   - stream/live/回放都不依赖 WS/8083/执行链；模型忙也能看。诚实边界：stream 只读本地会话日志的投影，节点 source=user/tool/assistant 一律不冒充 llm；工具成功执行按 P1 硬证据计入"真实"（带真实工具名/参数/结果/时间戳）但 source 原样显示；节点位置是示意布局非真实轨迹；不写会话、不新增完成信号。
    - 若 8770 没起（curl 非 200）：如实告诉用户"3D 后端未启动，本次无法弹出"，给出启动方式，文字报告兜底——但仍不得声称已打开 3D。
 5. 文字报告作为补充：先给审计结论与视野边界摘要，再展开脑图/大纲/轨迹。**不要再只输出 Mermaid 文本就当作"可视化"交付**——用户已明确反馈那样效果很糟。
 6. 附诚实边界声明（见下），不可省略。
