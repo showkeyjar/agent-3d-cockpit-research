@@ -8,16 +8,19 @@ agent_created: true
 
 # 进展真实性审计与思考地图
 
-## 零、硬性交付（读到这里先停：本次调用必须弹出 3D）
+## 零、硬性交付（读到这里先停：3D 必须弹出，且必须是「跟对话联动的活界面」）
 
-> **用户点这个技能，第一诉求是「看见 3D 界面」，不是读一段文字报告。**
-> 用户 2026-11-30 两次反馈：「3D 出不来，只是给结果加了个思维导图」「刚调用了 skill，并没有弹出 3D」。
-> 因此本技能把「打开 3D」从可选步骤升级为**首要硬性交付**：
+> **用户点这个技能，第一诉求是「看见一个跟当前对话联动的 3D 界面」，不是读报告，也不是回放一份死账本。**
+> 用户 2026-11-30 三次反馈：「3D 出不来，只是给结果加了个思维导图」「刚调用了 skill，并没有弹出 3D」「3D 界面根本与对话不联动」。
+> 因此本技能把「弹出联动的 3D」升级为**首要硬性交付**：
 
-1. **必须先调用 `present_files` 打开 3D 回放 URL**（见第五节第 4 步），让 3D 驾驶舱在内置浏览器里显示出发光节点路径。
-2. **严禁**只输出 Mermaid/文字报告就结束——那是用户明确否定的失败形态。文字报告只能作为 3D 之后的补充。
-3. 只有两种情况允许跳过 3D：① 8770 后端确实没起（要先 curl 确认，不是猜）；② 用户明确说"这次只要文字"。跳过时必须如实说明原因，不得静默省略。
-4. 打开顺序：先 `present_files` 弹 3D → 再在对话里给审计/视野摘要 + 诚实边界。不要反过来。
+1. **必须先调用 `present_files` 打开 3D 的 `?live=<name>` 联动 URL**（见第五节第 4 步），让 3D 驾驶舱显示出发光节点路径。
+2. **必须用 live 模式，不要用死账本回放**：`?live=<name>` 会短轮询 live 账本，助手每完成一步真实工作就用 `live_append.py` 追加一条带凭据的 run，3D 实时长出新节点——用户能看到「我的行动 → 3D 变化」的因果。**只回放一份静态 `?runsFile=` 账本 = 用户明确否定的「脱节」形态**。
+3. **严禁**只输出 Mermaid/文字报告就结束——那是用户明确否定的失败形态。文字报告只能作为 3D 之后的补充。
+4. 只有两种情况允许跳过 3D：① 8770 后端确实没起（要先 curl 确认，不是猜）；② 用户明确说"这次只要文字"。跳过时必须如实说明原因，不得静默省略。
+5. 打开顺序：**先**生成 live 会话名 → **先**用 `live_append.py` 写入第 1 步（诊断/起点）→ `present_files` 打开 `?live=<name>` → 之后每完成一个实质步骤就追加一步，让 3D 持续生长 → **最后**在对话里给审计/视野摘要 + 诚实边界。不要反过来。
+
+> **诚实边界（不可越）**：WorkBuddy 对话流没有开放给本地页面，**做不到「用户打字 → 3D 自动变」这种全自动联动**。这里做的是唯一诚实的反向联动——助手把「自己刚完成的、带真实凭据的一步」写进账本，3D 轮询到即长节点。`live_append.py` 写的 source 是 `assistant` 不是 `llm`：按项目判据这不是"模型执行链真实轮"，3D 里显示为「不进摘要」灰蓝，这是纪律不是 bug。不读会话、不伪造凭据、不新增完成信号。P4 可感知性仍【真人】待验。
 
 ## 一、这个技能解决什么
 
@@ -60,27 +63,34 @@ thinking-map 是注册在 `~/.workbuddy/mcp.json` 的**自定义 MCP server**，
 1. 确认输入：拿到 `runs_json`。没有就先向用户索取导出的账本，或用明确的构造数据并声明。
 2. `ToolSearch` 发现 `mcp__thinking-map__session_report`（本会话若搜不到，提示用户重开连接器刷新工具缓存——新工具在信任时缓存）。
 3. `DeferExecuteTool` 调用 `session_report`，传入 `runs_json` 与可选的 `question`。默认 `persist=false`（只读）；用户要留存才传 `persist=true` 并给 `filename`。
-4. **【不可跳过·本次调用的核心交付】用 `present_files` 打开 3D 回放**：
-   - 这是硬动作，不是"默认呈现"的可选项。做完第 3 步拿到账本后，先完成本步再写文字报告。禁止跳过、禁止只给文字兜底（除非 8770 没起，见末条）。
+4. **【不可跳过·本次调用的核心交付】用 `present_files` 打开联动的 3D（live 模式优先）**：
+   - 这是硬动作，不是"默认呈现"的可选项。做完第 3 步后先完成本步再写文字报告。禁止跳过、禁止只给文字兜底（除非 8770 没起，见末条）。
    - 先确认 8770 后端在跑：`curl -s --noproxy '*' -o /dev/null -w "%{http_code}" http://127.0.0.1:8770/` 返回 200 即可（**绕过代理**；不要等 /api/health，它探 8083 忙时慢 4s，但页面 7ms 秒开与该延迟无关）。
-   - **短链接方案（推荐）**：把账本 json 存到 `LIVE/replay/<name>.json`（LIVE = `C:/Users/smith/WorkBuddy/2026-11-03-19-18-08/agent-3d-cockpit/replay/`），然后**立即**调用 `present_files`，`files` 传：
-     `http://127.0.0.1:8770/?runsFile=/api/replay-runs/<name>`
-     例（本次已验证可打开）：`http://127.0.0.1:8770/?runsFile=/api/replay-runs/real-journey-9`
-     后端只读白名单路由只服务 `replay/` 下 `^[A-Za-z0-9_-]{1,80}$。json`，防目录穿越；存完文件用 curl 确认 `?runsFile=` 里的 name 返回 200 再 present_files。
-   - **长链接方案（不写文件）**：`http://127.0.0.1:8770/?runs=<encodeURIComponent(JSON.stringify(runs整包或数组))>`，账本全在 URL，纯前端 7ms 秒开（12KB URL 也能用，只是不便分享）。
-   - `present_files` 的 `cwd` 传仓库根 `D:/code/ai/agent-3d-cockpit-research`。打开后用户能看到发光节点（绿=视野内 ✓、琥珀=掉出 ↓）、点节点看该轮来源/token/达成度。
-   - 回放不依赖 WS/8083/执行链；即使模型忙也能看。它只做只读投影，不写会话、不新增完成信号。
+   - **live 联动方案（默认，v0.9.58，用户明确要「跟对话联动的活界面」）**：
+     1. 生成一个 live 会话名，如 `live-<任务关键词>-<MMDD>`（白名单 `^[A-Za-z0-9_-]{1,80}$`）。
+     2. 用写入通道 push 第 1 步（诊断/起点，必须带真实凭据）：
+        `D:/tools/Python312/python.exe D:/code/ai/agent-3d-cockpit-research/workbuddy-mcp/live_append.py --name <name> --context "<这步做了什么>" --output "<真实凭据：文件/测试/工具结果>"`
+     3. **立即**调用 `present_files`，`files` 传 `http://127.0.0.1:8770/?live=<name>`，`cwd` 传 `D:/code/ai/agent-3d-cockpit-research`。
+     4. 之后**每完成一个实质步骤**就再调一次 `live_append.py` 追加一步——3D 每 1.5s 轮询，账本多一条就长一个节点，顶部提示「对话推进：第 N 步已上屏」。这就是用户要的因果联动。
+     5. 只做单次快照审计、不需要联动时，才降级用静态 `?runsFile=/api/replay-runs/<name>`（把账本放 `LIVE/replay/<name>.json`）——但记住用户已明确说死账本回放=脱节，能 live 就 live。
+   - 长链接（极简一次性）：`http://127.0.0.1:8770/?runs=<encodeURIComponent(JSON.stringify(runs))>`，账本全在 URL。
+   - live/回放都不依赖 WS/8083/执行链；模型忙也能看。limit：live 写的是助手进展投影（source=assistant，显示为"不进摘要"灰蓝），不是模型执行链证据。
    - 若 8770 没起（curl 非 200）：如实告诉用户"3D 后端未启动，本次无法弹出"，给出启动方式，文字报告兜底——但仍不得声称已打开 3D。
 5. 文字报告作为补充：先给审计结论与视野边界摘要，再展开脑图/大纲/轨迹。**不要再只输出 Mermaid 文本就当作"可视化"交付**——用户已明确反馈那样效果很糟。
 6. 附诚实边界声明（见下），不可省略。
 
-## 五·附 · 3D 回放入口（v0.9.57）
+## 五·附 · 3D 回放入口（v0.9.57 静态回放 / v0.9.58 live 联动）
 
-驾驶舱 `prototype/index.html` 新增只读回放模式：`?runs=` 注入账本 → 确定性扇形布局的发光节点 + 序号牌 + 会话全景面板。关键事实：
+驾驶舱 `prototype/index.html` 有两种投影模式：
+- **live 联动（v0.9.58，默认）**：`?live=<name>` 短轮询 `LIVE/replay/<name>.json`，账本每一步都在 3D 长成节点；`workbuddy-mcp/live_append.py` 是写入通道（原子写、source=assistant、不冒充 llm）。测试 `prototype/test_live_replay.js` 9/9。
+- **静态回放（v0.9.57）**：`?runs=` / `?runsFile=` 一次性注入账本 → 确定性扇形布局的发光节点 + 序号牌 + 会话全景面板。
+
+关键事实：
 - 节点位置是**按轮序的确定性示意布局，不是真实行驶轨迹**——面板已明说，回答里也要带一句。
 - 每轮来源/token/达成度严格照账本原样显示，缺字段标「—」不补造；视野边界按 tail=6 算，与 `digest_horizon` 同源。
+- live 联动写的是**助手在对话里完成的、带凭据的一步**（source=assistant），不是模型执行链自证；做不到「用户打字→3D 自动变」的全自动联动（WorkBuddy 对话流不开放给本地页面），只做「助手写入→3D 长节点」的反向因果联动。
 - 不写会话、不改执行链、不新增完成信号；P4 可感知性仍【真人】待验。
-- 回放入口测试：`prototype/test_replay.js`（17/17）；3D 不变量回归 `test_rail_camera`/`test_calm_motion`/`test_view_horizon`/`test_mindmap_export` 全绿。
+- 回放入口测试：`prototype/test_replay.js`（17/17）、`prototype/test_live_replay.js`（9/9）；3D 不变量回归 `test_rail_camera`/`test_calm_motion`/`test_view_horizon`/`test_mindmap_export` 全绿。
 
 ## 六、诚实边界（不可回退）
 
@@ -95,3 +105,4 @@ thinking-map 是注册在 `~/.workbuddy/mcp.json` 的**自定义 MCP server**，
 - 与 DSH 插件 `dsh-plugin/`（`@xidong-ai/dsh-thinking-map`）共享同一套工具语义；两侧 core 与聚合报告各有跨语言一致性测试（`test_consistency.py` / `test_report_consistency.py`），改任一侧都要重跑。
 - 配置：`~/.workbuddy/mcp.json` 中的 `thinking-map` 条目；信任记录在 `~/.workbuddy/mcp-approvals.json`。
 - **3D 回放**（v0.9.57）：前端 `prototype/index.html` 的 `REPLAY` 模块（`?runs=` / `?runsFile=` / 顶栏「载入账本」粘贴）；后端 `prototype/backend/server.py` 的 `/api/replay-runs/{name}` 只读白名单路由；账本静态文件放 `LIVE/replay/<name>.json`。改动必须 repo↔LIVE 双向同步 + md5 校验，后端改动要重启 uvicorn 才生效。回放入口测试 `prototype/test_replay.js` 17/17。
+- **live 联动**（v0.9.58）：前端 `prototype/index.html` 的 `startLiveReplay()`（`?live=<name>`，1.5s 短轮询，增量静默重绘、保持机位、测试钩子 `window.__cockpitLive`）；写入通道 `workbuddy-mcp/live_append.py`（原子写、自动 seq、source=assistant）；测试 `prototype/test_live_replay.js` 9/9（验证 2→3 节点实时生长、机位不跳、无变化不重绘）。写入的账本与静态回放共用 `LIVE/replay/<name>.json` 与同一只读路由。

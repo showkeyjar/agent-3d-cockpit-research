@@ -2868,7 +2868,7 @@ const COMPLETION_META = {
   partial:    { text:'部分达成', color:'#ffd23f', bg:'rgba(255,210,63,.10)' },
   need_input: { text:'待补输入', color:'#ffb13d', bg:'rgba(255,177,61,.10)' },
 };
-const TL_VERSION = 'v0.9.57';
+const TL_VERSION = 'v0.9.58';
 const TL_SESSION_STARTED = new Date().toISOString();
 
 /* ── v0.9.40 · 内部状态指纹凭据层（2D，诚实降级）─────────────────────
@@ -8890,7 +8890,8 @@ function animate(){
      · 视野边界照 tail=6 算，掉出轮标「第 N 轮起」，与 renderSessionThread 同源。
    入口：URL ?runs=<encodeURIComponent(JSON)> 或左上角「载入账本」按钮粘贴。
    ══════════════════════════════════════════════════════════════════════ */
-const REPLAY = { active:false, runs:[], kept:[], realSeqs:[], selected:null };
+const REPLAY = { active:false, runs:[], kept:[], realSeqs:[], selected:null,
+  live: { active:false, name:null, timer:null, lastSig:null, ticks:0 } };
 function replayParsePayload(text){
   let data;
   try { data = JSON.parse(text); }
@@ -8999,9 +9000,13 @@ function renderReplayPanel(){
       highlightReplayOrb(REPLAY.selected);
     });
   });
-  if (note) note.innerHTML = '只读投影：节点位置是按轮序的确定性示意布局（非真实行驶轨迹）。'
-    + '来源/token/达成度严格照账本原样显示，缺字段标「—」不补造；视野边界按 tail=6 算。'
-    + '本面板不证明用户感到进展，P4 可感知性【真人】待验。';
+  if (note) note.innerHTML = REPLAY.live.active
+    ? '● 实时联动：本场对话每完成一步真实工作，助手把带凭据的一步写入账本，节点随之长出。'
+      + '节点位置是按轮序的示意布局（非真实轨迹）；来源/达成度照账本原样、缺字段标「—」。'
+      + '这是助手写入的进展投影，不是模型执行链自动产生——P4 可感知性【真人】待验。'
+    : '只读投影：节点位置是按轮序的确定性示意布局（非真实行驶轨迹）。'
+      + '来源/token/达成度严格照账本原样显示，缺字段标「—」不补造；视野边界按 tail=6 算。'
+      + '本面板不证明用户感到进展，P4 可感知性【真人】待验。';
   panel.classList.add('show');
 }
 // 回放总览取景：把视线对准节点弧线中心，机位仍由 rail 逻辑管（不破坏 3D 不变量）。
@@ -9064,7 +9069,8 @@ function replaySeqSprite(text, color){
   sp.scale.set(2.6, 1.3, 1);
   return sp;
 }
-function loadReplayRuns(text){
+function loadReplayRuns(text, opts){
+  opts = opts || {};
   const runs = replayParsePayload(text);
   clearReplayNodes();
   if (typeof clearHistoryTrail === 'function') clearHistoryTrail();
@@ -9110,10 +9116,12 @@ function loadReplayRuns(text){
     _replayGroup.add(sp);
     if (REPLAY.selected === r.seq) orb.scale.setScalar(1.35);
   });
-  replayFrameCamera();
+  // live 增量刷新：保持机位与已选节点，不重新取景、不刷屏 toast（避免对话推进时界面乱跳）。
+  if (!opts.keepCamera) replayFrameCamera();
+  if (opts.keepSelected != null) REPLAY.selected = opts.keepSelected;
   renderReplayPanel();
   document.getElementById('replayDrop')?.classList.remove('show');
-  showToast(`已载入 ${runs.length} 轮账本（只读回放，非真实执行）`, '#5ee0ff');
+  if (!opts.silent) showToast(`已载入 ${runs.length} 轮账本（只读回放，非真实执行）`, '#5ee0ff');
   return { ok:true, runs:runs.length, kept:REPLAY.kept.length,
     dropped:REPLAY.realSeqs.filter(s => !kept.has(s)).length };
 }
@@ -9123,6 +9131,53 @@ function openReplayDrop(){
   if (err) err.textContent = '';
   el?.classList.add('show');
   document.getElementById('rdText')?.focus();
+}
+// v0.9.58 · live 联动：短轮询 live 账本，账本增加一个 run 就长出一个节点。
+// 边界：WorkBuddy 对话流不开放给本地页面，无法做「用户打字→3D 自动变」的全自动联动；
+// 这里做的是唯一诚实的反向联动——助手在对话里每完成一步真实工作，把带凭据的 run 写进
+// 账本文件，3D 轮询到变化即长节点。凭据是真实发生的文件/测试/工具结果，不是模型执行链自证。
+const LIVE_FEED_MS = 1500;
+function startLiveReplay(name){
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(name)){
+    showToast('live 名称非法', '#ff8a8a'); return;
+  }
+  const url = '/api/replay-runs/' + encodeURIComponent(name);
+  REPLAY.live.active = true;
+  REPLAY.live.name = name;
+  const tick = (first) => {
+    fetch(url, {cache:'no-store'})
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(txt => {
+        REPLAY.live.ticks++;
+        let sig;
+        try { const a = replayParsePayload(txt); sig = a.length + ':' + JSON.stringify(a[a.length-1]||{}); }
+        catch(e){ return; }
+        if (sig === REPLAY.live.lastSig) return;   // 无变化：不动界面
+        const before = REPLAY.runs.length;
+        const prevSel = REPLAY.selected;
+        REPLAY.live.lastSig = sig;
+        loadReplayRuns(txt, {
+          silent: !first,
+          keepCamera: !first,          // 首次取景总览；后续增量刷新保持机位不跳
+          keepSelected: prevSel,
+        });
+        if (!first && REPLAY.runs.length > before){
+          showToast(`对话推进：第 ${REPLAY.runs.length} 步已上屏`, '#34f5a0');
+        }
+      })
+      .catch(e => { if (first) showToast('live 账本载入失败：' + e.message, '#ff8a8a'); });
+  };
+  tick(true);
+  if (REPLAY.live.timer) clearInterval(REPLAY.live.timer);
+  REPLAY.live.timer = setInterval(() => tick(false), LIVE_FEED_MS);
+  window.__cockpitLive = {
+    refresh: () => tick(false),
+    stop: () => { if (REPLAY.live.timer){ clearInterval(REPLAY.live.timer); REPLAY.live.timer = null; } },
+    get state(){
+      return { active:REPLAY.live.active, name:REPLAY.live.name, ticks:REPLAY.live.ticks,
+        runs:REPLAY.runs.length, kept:REPLAY.kept.slice(), selected:REPLAY.selected };
+    },
+  };
 }
 function bootReplayUI(){
   document.getElementById('rpClose')?.addEventListener('click', () => {
@@ -9163,6 +9218,11 @@ function bootReplayUI(){
       .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
       .then(txt => loadReplayRuns(txt))
       .catch(e => showToast('账本文件载入失败：' + e.message, '#ff8a8a'));
+  }
+  // URL ?live=<name> 实时联动：轮询 live 账本，随对话推进长节点
+  const lv = new URLSearchParams(location.search).get('live');
+  if (lv && !new URLSearchParams(location.search).get('runs') && !rf){
+    startLiveReplay(lv);
   }
   // 暴露只读测试钩子
   window.__cockpitReplay = {

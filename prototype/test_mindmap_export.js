@@ -53,7 +53,7 @@ const check = (name, ok, extra='') => {
     const after = await page.evaluate(()=>window.__cockpit.runs);
 
     check('导出文本非空', md.length>300, 'len='+md.length);
-    check('有标题与版本', md.includes('# 思考地图') && md.includes('v0.9.56'));
+    check('有标题与版本', md.includes('# 思考地图') && /原型版本：v0\.9\.\d+/.test(md));
     check('有 Mermaid 脑图块', md.includes('```mermaid') && md.includes('mindmap') && md.includes('root(('));
     check('代码围栏成对', (md.match(/```/g)||[]).length===2, 'fences='+(md.match(/```/g)||[]).length);
     check('有可编辑大纲与轮次轨迹', md.includes('## 大纲（可编辑）') && md.includes('## 轮次轨迹（账本投影）'));
