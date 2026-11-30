@@ -1,0 +1,46 @@
+{
+  "question": "分析 12 个风电场的超短期预测",
+  "source": "llm",
+  "candidates": [
+    {
+      "label": "按季节分组回测",
+      "rationale": "季节差异明显",
+      "steps": ["划分季节", "逐季评估"]
+    },
+    {
+      "label": "EC 集合预报消融",
+      "rationale": "评估 T+45 价值",
+      "steps": ["接入 EC", "对照实验"]
+    },
+    { "label": "先看数据质量" }
+  ],
+  "groups": [[0, 1], [2]],
+  "events": [
+    { "kind": "question", "text": "分析 12 个风电场的超短期预测" },
+    { "kind": "supplement", "text": "重点看 EC 新数据" }
+  ],
+  "turns": [
+    { "seq": 1, "status": "done", "source": "llm", "has_output": true, "label": "按季节分组回测", "completion": "achieved", "conclusion": "夏季误差最大" },
+    { "seq": 2, "status": "done", "source": "llm", "has_output": true, "label": "EC 集合预报消融", "completion": "partial", "conclusion": "T+45 有增益" },
+    { "seq": 3, "status": "done", "source": "llm", "has_output": true, "label": "先看数据质量", "completion": "achieved", "conclusion": "缺测率 3%" },
+    { "seq": 4, "status": "done", "source": "llm", "has_output": true, "completion": "achieved", "conclusion": "第四轮" },
+    { "seq": 5, "status": "done", "source": "llm", "has_output": true, "completion": "achieved", "conclusion": "第五轮" },
+    { "seq": 6, "status": "done", "source": "llm", "has_output": true, "completion": "achieved", "conclusion": "第六轮" },
+    { "seq": 7, "status": "done", "source": "llm", "has_output": true, "completion": "achieved", "conclusion": "第七轮" },
+    { "seq": 8, "status": "done", "source": "llm", "has_output": true, "completion": "achieved", "conclusion": "第八轮" },
+    { "seq": 9, "status": "clarify", "source": "llm", "has_output": false },
+    { "seq": 10, "status": "done", "source": "local", "has_output": true }
+  ],
+  "trace": [
+    { "seq": 1, "status": "done", "source": "llm", "has_output": true, "ack": true, "token_count": 42 },
+    { "seq": 2, "status": "done", "source": "llm", "has_output": true, "token_count": 0 },
+    { "seq": 3, "status": "done", "source": "llm", "has_output": false },
+    { "seq": 4, "status": "done", "source": "llm", "has_output": true, "decorative": true },
+    { "seq": 5, "status": "done", "source": "llm", "has_output": true, "synthesized": true },
+    { "seq": 6, "status": "done", "source": "llm", "has_output": true, "ack": true, "token_count": 12, "question_kind": "analysis", "has_input_data": false },
+    { "seq": 7, "status": "interrupted", "source": "llm", "has_output": true, "claimed_completed": true },
+    { "seq": 8, "status": "clarify", "source": "llm", "has_output": true },
+    { "seq": 9, "status": "done", "source": "unknown", "has_output": true },
+    { "status": "done", "source": "llm", "has_output": true, "ack": true, "token_count": 7 }
+  ]
+}

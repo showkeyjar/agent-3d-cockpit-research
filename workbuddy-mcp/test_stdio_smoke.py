@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+stdio 冒烟测试：按 MCP 客户端握手顺序拉起真实进程，验证 WorkBuddy 能调用的完整链路。
+  initialize → notifications/initialized → tools/list → tools/call
+
+运行：D:/tools/Python312/python.exe workbuddy-mcp/test_stdio_smoke.py
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SERVER = ROOT / "thinking_map_mcp_server.py"
+FIXTURE = ROOT / "fixtures" / "thinking.json"
+
+
+class StdioSmokeTest(unittest.TestCase):
+    def test_stdio_handshake_and_tool_call(self):
+        proc = subprocess.Popen(
+            [sys.executable, str(SERVER)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", cwd=str(ROOT),
+        )
+        try:
+            def send(msg):
+                proc.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
+                proc.stdin.flush()
+
+            def recv():
+                line = proc.stdout.readline()
+                if not line:
+                    err = proc.stderr.read() if proc.stderr else ""
+                    raise AssertionError(f"server 提前退出，stderr={err}")
+                return json.loads(line)
+
+            send({
+                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "thinking-map-smoke", "version": "1"},
+                },
+            })
+            init = recv()
+            self.assertIn("result", init, f"initialize 失败：{init}")
+            self.assertEqual(init["result"]["serverInfo"]["name"], "thinking-map")
+
+            send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+            send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+            listing = recv()
+            names = {t["name"] for t in listing["result"]["tools"]}
+            self.assertEqual(names, {"thinking_map_build", "digest_horizon", "progress_audit"})
+
+            turns = json.loads(FIXTURE.read_text(encoding="utf-8"))["turns"]
+            send({
+                "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                "params": {
+                    "name": "digest_horizon",
+                    "arguments": {"turns_json": json.dumps(turns, ensure_ascii=False)},
+                },
+            })
+            called = recv()
+            text = called["result"]["content"][0]["text"]
+            self.assertIn("视野内 seq：3, 4, 5, 6, 7, 8", text)
+            self.assertIn("第1轮（第7轮起）", text)
+            self.assertIn("【真人】待验", text)
+        finally:
+            for stream in (proc.stdin, proc.stdout, proc.stderr):
+                try:
+                    if stream:
+                        stream.close()
+                except Exception:
+                    pass
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
