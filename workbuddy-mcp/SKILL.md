@@ -1,12 +1,23 @@
 ---
 name: substantive-progress-audit
-description: "进展真实性审计与思考地图：用 thinking-map MCP 把一份会话账本一次性做成「整份会话全景报告」——P1/P2/P3 假进度审计、tail=6 模型视野边界、Mermaid 思考脑图 + 可编辑大纲 + 轮次轨迹，并在 3D 驾驶舱里回放成可点选的发光节点路径。来源是 agent-3d-cockpit 研究项目把「什么算真进展」的判据抽成的工具。用户点选本技能后，按本文件流程调用 thinking-map 工具完成分析，并默认用 present_files 打开 3D 回放入口让用户真正「看得见」；报告为调用方账本的只读投影，不写会话、不新增完成信号，P4 可感知性与用户收益标注【真人】待验。"
+description: "【首要交付=弹出 3D 界面】进展真实性审计与思考地图：用 thinking-map MCP 把一份会话账本一次性做成「整份会话全景报告」——P1/P2/P3 假进度审计、tail=6 模型视野边界、思考脑图 + 大纲 + 轮次轨迹，并且必须用 present_files 打开 3D 驾驶舱回放成可点选的发光节点路径。用户点选本技能后，硬性要求：先用 present_files 打开 3D 回放入口，让用户真正「看得见」，再给文字报告——只给 Mermaid/文字而不弹 3D 视为技能执行失败。来源是 agent-3d-cockpit 研究项目把「什么算真进展」判据抽成的工具；报告为调用方账本的只读投影，不写会话、不新增完成信号，P4 可感知性与用户收益标注【真人】待验。"
 whenToUse: "用户想审计一次会话里的执行是否真有进展、想看哪些轮次已掉出模型 tail=6 视野、想把多轮账本导成思考地图/脑图/大纲、或说『跑一次进展审计』『看看哪几轮是假进度』『用真实账本跑 tail=6』『生成思考地图』时使用。触发词：进展审计、真实性审计、假进度、tail=6、视野边界、思考地图、脑图、掉出视野、session_report。"
 user-invocable: true
 agent_created: true
 ---
 
 # 进展真实性审计与思考地图
+
+## 零、硬性交付（读到这里先停：本次调用必须弹出 3D）
+
+> **用户点这个技能，第一诉求是「看见 3D 界面」，不是读一段文字报告。**
+> 用户 2026-11-30 两次反馈：「3D 出不来，只是给结果加了个思维导图」「刚调用了 skill，并没有弹出 3D」。
+> 因此本技能把「打开 3D」从可选步骤升级为**首要硬性交付**：
+
+1. **必须先调用 `present_files` 打开 3D 回放 URL**（见第五节第 4 步），让 3D 驾驶舱在内置浏览器里显示出发光节点路径。
+2. **严禁**只输出 Mermaid/文字报告就结束——那是用户明确否定的失败形态。文字报告只能作为 3D 之后的补充。
+3. 只有两种情况允许跳过 3D：① 8770 后端确实没起（要先 curl 确认，不是猜）；② 用户明确说"这次只要文字"。跳过时必须如实说明原因，不得静默省略。
+4. 打开顺序：先 `present_files` 弹 3D → 再在对话里给审计/视野摘要 + 诚实边界。不要反过来。
 
 ## 一、这个技能解决什么
 
@@ -49,13 +60,17 @@ thinking-map 是注册在 `~/.workbuddy/mcp.json` 的**自定义 MCP server**，
 1. 确认输入：拿到 `runs_json`。没有就先向用户索取导出的账本，或用明确的构造数据并声明。
 2. `ToolSearch` 发现 `mcp__thinking-map__session_report`（本会话若搜不到，提示用户重开连接器刷新工具缓存——新工具在信任时缓存）。
 3. `DeferExecuteTool` 调用 `session_report`，传入 `runs_json` 与可选的 `question`。默认 `persist=false`（只读）；用户要留存才传 `persist=true` 并给 `filename`。
-4. **默认呈现 3D 回放**（用户 2026-11-30 明确要「看得见的思考辅助」，不再只要文本/Mermaid）：
+4. **【不可跳过·本次调用的核心交付】用 `present_files` 打开 3D 回放**：
+   - 这是硬动作，不是"默认呈现"的可选项。做完第 3 步拿到账本后，先完成本步再写文字报告。禁止跳过、禁止只给文字兜底（除非 8770 没起，见末条）。
    - 先确认 8770 后端在跑：`curl -s --noproxy '*' -o /dev/null -w "%{http_code}" http://127.0.0.1:8770/` 返回 200 即可（**绕过代理**；不要等 /api/health，它探 8083 忙时慢 4s，但页面 7ms 秒开与该延迟无关）。
-   - **短链接方案（推荐）**：把账本 json 存到 `LIVE/replay/<name>.json`，用 `http://127.0.0.1:8770/?runsFile=/api/replay-runs/<name>`。后端有只读白名单路由，只服务 `replay/` 下 `^[A-Za-z0-9_-]{1,80}$。json`，防目录穿越。例：`?runsFile=/api/replay-runs/real-journey-9`。
-   - **长链接方案（无需写文件）**：`http://127.0.0.1:8770/?runs=<encodeURIComponent(JSON.stringify(runs整包或数组))>`，账本全在 URL，纯前端 7ms 秒开（12KB URL 也能用，只是不便分享）。
-   - 用 `present_files` 传该 URL 在内置浏览器打开——用户能看到发光节点（绿=视野内 ✓、琥珀=掉出 ↓）、点节点看该轮来源/token/达成度。
+   - **短链接方案（推荐）**：把账本 json 存到 `LIVE/replay/<name>.json`（LIVE = `C:/Users/smith/WorkBuddy/2026-11-03-19-18-08/agent-3d-cockpit/replay/`），然后**立即**调用 `present_files`，`files` 传：
+     `http://127.0.0.1:8770/?runsFile=/api/replay-runs/<name>`
+     例（本次已验证可打开）：`http://127.0.0.1:8770/?runsFile=/api/replay-runs/real-journey-9`
+     后端只读白名单路由只服务 `replay/` 下 `^[A-Za-z0-9_-]{1,80}$。json`，防目录穿越；存完文件用 curl 确认 `?runsFile=` 里的 name 返回 200 再 present_files。
+   - **长链接方案（不写文件）**：`http://127.0.0.1:8770/?runs=<encodeURIComponent(JSON.stringify(runs整包或数组))>`，账本全在 URL，纯前端 7ms 秒开（12KB URL 也能用，只是不便分享）。
+   - `present_files` 的 `cwd` 传仓库根 `D:/code/ai/agent-3d-cockpit-research`。打开后用户能看到发光节点（绿=视野内 ✓、琥珀=掉出 ↓）、点节点看该轮来源/token/达成度。
    - 回放不依赖 WS/8083/执行链；即使模型忙也能看。它只做只读投影，不写会话、不新增完成信号。
-   - 若 8770 没起：提示用户，不要伪造链接；仍可用文字报告兜底。
+   - 若 8770 没起（curl 非 200）：如实告诉用户"3D 后端未启动，本次无法弹出"，给出启动方式，文字报告兜底——但仍不得声称已打开 3D。
 5. 文字报告作为补充：先给审计结论与视野边界摘要，再展开脑图/大纲/轨迹。**不要再只输出 Mermaid 文本就当作"可视化"交付**——用户已明确反馈那样效果很糟。
 6. 附诚实边界声明（见下），不可省略。
 
