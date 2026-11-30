@@ -1,12 +1,16 @@
 """一键打开 3D 可视化驾驶舱。
 
 双击（桌面快捷方式）或命令行运行：
-    python tools/open_cockpit.py
+    python tools/open_cockpit.py                 # 默认浏览器普通标签页
+    python tools/open_cockpit.py --standalone   # 独立常驻应用窗口（推荐）
 
 做三件事：
   1. 探活后端 8770；不通就以脱离进程方式拉起 uvicorn（与看门狗同参数）；
   2. 轮询等待后端就绪（最多约 20 秒）；
-  3. 用默认浏览器打开驾驶舱页面，并顺带报告 LLM(8083) 状态。
+  3. 打开驾驶舱页面，并顺带报告 LLM(8083) 状态。
+     --standalone：用 Chrome --app + 隔离 profile 开无地址栏独立窗口，
+     页面每 1.5s 自轮询对话流长节点，关掉日常 Chrome 不影响它，
+     彻底摆脱 WorkBuddy 一次性预览面板"关掉就不能复活"的限制。
 
 不改动任何项目代码；路径全部从脚本位置推导，可用环境变量覆盖：
   COCKPIT_BACKEND  如 http://127.0.0.1:8770
@@ -92,9 +96,43 @@ def llm_status() -> str:
         return "离线（执行类任务将无法得到真实模型输出）"
 
 
+CHROME_CANDIDATES = [
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+]
+STANDALONE_PROFILE = os.path.expandvars(r"%USERPROFILE%\.workbuddy\cockpit-standalone-profile")
+
+
+def open_standalone_window() -> bool:
+    """用 Chrome --app + 隔离 profile 打开独立常驻窗口（无地址栏、不受日常 Chrome 影响）。
+
+    DETACHED_PROCESS 让窗口脱离本启动器进程：用户关掉命令行窗口后仍存活。
+    返回是否成功发起启动。
+    """
+    chrome = next((p for p in CHROME_CANDIDATES if Path(p).is_file()), None)
+    if not chrome:
+        return False
+    # v0.9.61 · 默认开思考地图（决策骨架）而非流水账：?map=1。3D 节点仍随 stream 联动。
+    url = BASE + "/?stream=auto&map=1&tail=6&tools=2&standalone=1"
+    args = [
+        chrome,
+        "--app=" + url,
+        "--user-data-dir=" + STANDALONE_PROFILE,
+        "--window-size=1200,900",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-features=Translate",
+    ]
+    subprocess.Popen(args, close_fds=True,
+                     creationflags=DETACHED_PROCESS | CREATE_NO_WINDOW)
+    return True
+
+
 def main() -> int:
+    standalone = "--standalone" in sys.argv
     print("=" * 52)
-    print("  3D 可视化驾驶舱 · 一键启动")
+    print("  3D 可视化驾驶舱 · 一键启动" + ("（独立常驻窗口）" if standalone else ""))
     print("=" * 52)
 
     if probe_health():
@@ -117,12 +155,24 @@ def main() -> int:
             return 1
 
     print(f"[2/3] LLM 8083 状态: {llm_status()}")
-    print(f"[3/3] 打开驾驶舱: {BASE}/")
-    try:
-        webbrowser.open(BASE + "/")
-    except Exception:
-        pass  # 打开失败也把 URL 打出来，用户可手动复制
-    print(f"\n若浏览器未自动打开，请手动访问: {BASE}/\n")
+    if standalone:
+        print(f"[3/3] 打开独立常驻窗口: {BASE}/?stream=auto&map=1&standalone=1")
+        if not open_standalone_window():
+            print("      未找到 Chrome，回退默认浏览器普通标签页。")
+            try:
+                webbrowser.open(BASE + "/?stream=auto&map=1&tail=6&tools=2&standalone=1")
+            except Exception:
+                pass
+        else:
+            print("      已启动独立窗口（隔离 profile，关掉日常 Chrome 不影响它）。")
+            print("      它自己每 1.5s 跟随对话流长节点；不需要助手每轮重弹。")
+    else:
+        print(f"[3/3] 打开驾驶舱: {BASE}/")
+        try:
+            webbrowser.open(BASE + "/")
+        except Exception:
+            pass  # 打开失败也把 URL 打出来，用户可手动复制
+        print(f"\n若浏览器未自动打开，请手动访问: {BASE}/\n")
     time.sleep(2)  # 让双击场景下的控制台停留片刻，看清状态
     return 0
 

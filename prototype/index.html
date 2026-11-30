@@ -359,6 +359,14 @@
   #replayPanel .rp-head b{font-size:12px;color:#9fe6ff;}
   #replayPanel .rp-head .rp-badge{font-size:10px;color:#ffd23f;margin-left:auto;
     border:1px solid rgba(255,210,63,.35);border-radius:5px;padding:2px 6px;}
+  /* v0.9.60 · 联动状态条：让"活着"肉眼可见（时间/次数/最新事件），非装饰是信息 */
+  #replayPanel .rp-live{display:none;font-size:10px;line-height:1.6;padding:6px 12px;
+    border-bottom:1px solid var(--border);color:#34f5a0;}
+  #replayPanel .rp-live.show{display:block;}
+  #replayPanel .rp-live .rp-dot{display:inline-block;width:6px;height:6px;border-radius:50%;
+    background:#34f5a0;margin-right:5px;}
+  #replayPanel .rp-live .rp-kv{color:var(--muted);}
+  #replayPanel .rp-live .rp-latest{color:#cfe0ff;}
   #replayPanel .rp-head button{border:none;background:rgba(255,255,255,.06);color:var(--muted);
     width:20px;height:20px;border-radius:5px;cursor:pointer;font-size:13px;line-height:1;flex:none;}
   #replayPanel .rp-body{padding:10px 12px;font-size:11px;line-height:1.7;overflow-y:auto;max-height:52vh;}
@@ -383,6 +391,57 @@
   #replayPanel .rp-detail{margin-top:8px;padding:8px 9px;border-radius:8px;
     background:rgba(255,255,255,.04);font-size:10px;line-height:1.7;color:#cfe0ff;}
   #replayPanel .rp-detail .rp-kv{color:var(--muted);}
+  /* v0.9.61 · 思考地图：决策骨架（议题/决策/未选之路/依据/视野），非对话复述 */
+  #tmPanel{position:fixed;left:16px;top:60px;width:min(560px,46vw);max-height:calc(100vh - 76px);
+    z-index:21;display:none;flex-direction:column;pointer-events:auto;border-radius:12px;
+    border:1px solid rgba(167,139,250,.32);
+    background:rgba(9,10,26,.95);backdrop-filter:blur(20px);box-shadow:0 12px 44px rgba(0,0,0,.65);}
+  #tmPanel.show{display:flex;}
+  #tmPanel .mp-head{display:flex;align-items:center;gap:8px;padding:11px 14px;
+    border-bottom:1px solid var(--border);}
+  #tmPanel .mp-head b{font-size:13px;color:#c4b5fd;}
+  #tmPanel .mp-head .mp-badge{font-size:10px;color:#a78bfa;margin-left:auto;
+    border:1px solid rgba(167,139,250,.35);border-radius:5px;padding:2px 6px;}
+  #tmPanel .mp-head button{border:none;background:rgba(255,255,255,.06);color:var(--muted);
+    width:20px;height:20px;border-radius:5px;cursor:pointer;font-size:13px;line-height:1;flex:none;}
+  #tmPanel .mp-stats{display:flex;gap:5px;flex-wrap:wrap;padding:9px 14px 4px;}
+  #tmPanel .mp-stats span{font-size:10px;border-radius:5px;padding:2px 7px;
+    background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.25);color:#ddd6fe;}
+  #tmPanel .mp-stats span.taken{background:rgba(52,245,160,.10);border-color:rgba(52,245,160,.3);color:#7fe3b0;}
+  #tmPanel .mp-stats span.roadnot{background:rgba(255,138,138,.10);border-color:rgba(255,138,138,.3);color:#ffb3b3;}
+  #tmPanel .mp-stats span.view{background:rgba(94,224,255,.10);border-color:rgba(94,224,255,.3);color:#bfe9ff;}
+  #tmPanel .mp-body{flex:1 1 auto;min-height:120px;width:100%;box-sizing:border-box;
+    padding:6px 14px 10px;overflow-y:auto;max-height:66vh;font-size:11px;line-height:1.6;}
+  #tmPanel .mp-boundary{display:flex;align-items:center;gap:8px;margin:10px 0 8px;
+    font-size:10px;color:#ffd23f;}
+  #tmPanel .mp-boundary::before,#tmPanel .mp-boundary::after{content:'';flex:1;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(255,210,63,.5));}
+  #tmPanel .mp-boundary::after{background:linear-gradient(90deg,rgba(255,210,63,.5),transparent);}
+  #tmPanel .mp-dec{border:1px solid var(--border);border-radius:9px;margin-bottom:8px;padding:9px 10px;
+    background:rgba(255,255,255,.02);opacity:1;transition:opacity .2s;}
+  #tmPanel .mp-dec.out{opacity:.62;border-style:dashed;}
+  #tmPanel .mp-dec.cur{border-color:rgba(167,139,250,.55);background:rgba(167,139,250,.09);}
+  #tmPanel .mp-q{display:flex;align-items:flex-start;gap:7px;font-size:11px;color:#e5e7ff;cursor:pointer;}
+  #tmPanel .mp-q .mp-n{flex:none;font-weight:700;color:#a78bfa;font-size:10px;padding-top:1px;}
+  #tmPanel .mp-q .mp-h{flex:none;font-size:9px;color:var(--muted);border:1px solid var(--border);
+    border-radius:4px;padding:0 4px;}
+  #tmPanel .mp-path{margin:6px 0 0 22px;display:flex;flex-direction:column;gap:3px;}
+  #tmPanel .mp-road{display:flex;align-items:flex-start;gap:6px;font-size:10px;line-height:1.45;}
+  #tmPanel .mp-road .mp-mark{flex:none;width:14px;text-align:center;font-weight:700;}
+  #tmPanel .mp-road.taken .mp-mark{color:#34f5a0;}
+  #tmPanel .mp-road.taken .mp-label{color:#a8f5cf;}
+  #tmPanel .mp-road.not .mp-mark{color:#8fa3c8;}
+  #tmPanel .mp-road.not .mp-label{color:#8fa3c8;text-decoration:line-through;text-decoration-color:rgba(143,163,200,.4);}
+  #tmPanel .mp-road.free .mp-mark{color:#ffd23f;}
+  #tmPanel .mp-road.free .mp-label{color:#ffe08a;}
+  #tmPanel .mp-desc{color:var(--muted);font-size:9px;margin-left:20px;}
+  #tmPanel .mp-ev{margin:6px 0 0 22px;font-size:9px;color:var(--muted);}
+  #tmPanel .mp-ev b{color:#5ee0ff;font-weight:600;}
+  #tmPanel .mp-tool{display:inline-block;margin-right:6px;padding:0 5px;border-radius:4px;
+    background:rgba(94,224,255,.08);border:1px solid rgba(94,224,255,.18);color:#bfe9ff;}
+  #tmPanel .mp-note{color:var(--muted);font-size:10px;line-height:1.6;
+    padding:0 14px 10px;border-top:1px solid var(--border);margin-top:4px;padding-top:8px;}
+  #tmPanel .mp-empty{color:var(--muted);font-size:11px;padding:16px 4px;text-align:center;}
   #replayDrop{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
     background:rgba(2,3,10,.86);backdrop-filter:blur(6px);}
   #replayDrop.show{display:flex;}
@@ -1254,8 +1313,21 @@ body.immersive #immersiveHud{display:block;opacity:1;}
     <span class="rp-badge" id="rpBadge">只读投影</span>
     <button id="rpClose" title="收起">×</button>
   </div>
+  <div class="rp-live" id="rpLive"></div>
   <div class="rp-body" id="rpBody"></div>
   <div class="rp-note" id="rpNote"></div>
+</div>
+
+<!-- v0.9.61 · 思考地图面板（决策骨架：议题/决策/未选之路/依据/视野） -->
+<div id="tmPanel">
+  <div class="mp-head">
+    <b>思考地图 · 决策轨迹</b>
+    <span class="mp-badge" id="tmBadge">只读投影</span>
+    <button id="tmClose" title="收起">×</button>
+  </div>
+  <div class="mp-stats" id="tmStats"></div>
+  <div class="mp-body" id="tmBody"></div>
+  <div class="mp-note" id="tmNote"></div>
 </div>
 
 <!-- v0.9.57 · 账本粘贴/导入入口 -->
@@ -8891,7 +8963,15 @@ function animate(){
    入口：URL ?runs=<encodeURIComponent(JSON)> 或左上角「载入账本」按钮粘贴。
    ══════════════════════════════════════════════════════════════════════ */
 const REPLAY = { active:false, runs:[], kept:[], realSeqs:[], selected:null,
-  live: { active:false, name:null, timer:null, lastSig:null, ticks:0 } };
+  live: { active:false, name:null, timer:null, lastSig:null, ticks:0,
+    stream:false, note:'', lastSync:null, latest:null, changed:0 } };
+// v0.9.61 · 常驻独立窗口标识（?standalone=1）：状态条显示"常驻独立窗口"，
+// 与 WorkBuddy 一次性预览面板区分，避免用户再把它当关掉就没的东西。
+const STANDALONE = new URLSearchParams(location.search).get('standalone') === '1';
+const LIVE_MODE_LABEL = STANDALONE ? ' <b style="color:#7fe3d0">常驻独立窗口</b>' : '';
+// v0.9.61 · map 模式：3D 节点照常随 stream 长，但旧流水账面板不再渲染（交给思考地图面板），
+// 否则 stream 每次轮询都会把 replayPanel 重新 show 出来、两个面板叠在一起。
+const MAP_MODE = new URLSearchParams(location.search).get('map') === '1';
 function replayParsePayload(text){
   let data;
   try { data = JSON.parse(text); }
@@ -8974,6 +9054,7 @@ function replayColor(r, inView, isReal){
   return inView ? '#34f5a0' : '#ffd23f';   // 视野内绿 / 已掉出琥珀
 }
 function renderReplayPanel(){
+  if (MAP_MODE) return;   // 思考地图模式：3D 节点照长，旧流水账面板不渲染、不抢占
   const panel = document.getElementById('replayPanel');
   const body = document.getElementById('rpBody');
   const note = document.getElementById('rpNote');
@@ -9032,6 +9113,20 @@ function renderReplayPanel(){
       highlightReplayOrb(REPLAY.selected);
     });
   });
+  // v0.9.60 · 联动状态条：把"这条流是活的"做成可见信息，而不是靠猜。
+  const liveEl = document.getElementById('rpLive');
+  if (liveEl){
+    if (REPLAY.live.active){
+      const L = REPLAY.live;
+      const t = L.lastSync ? new Date(L.lastSync).toLocaleTimeString('zh-CN', {hour12:false}) : '—';
+      const latest = L.latest ? `#${L.latest.seq} ${L.latest.kind==='intent'?'Q':L.latest.kind==='tool'?'T':'A'} ${String(L.latest.context||'').slice(0,18)}` : '—';
+      liveEl.className = 'rp-live show';
+      liveEl.innerHTML = '<span class="rp-dot"></span>'
+        + `<span>联动中${LIVE_MODE_LABEL} · ${escHtml(L.name||'—')}</span><br>`
+        + `<span class="rp-kv">同步 ${escHtml(t)} · 轮询 ${L.ticks} · 更新 ${L.changed||0} · 节点 ${runs.length}</span><br>`
+        + `<span class="rp-latest">最新 ${escHtml(latest)}</span>`;
+    } else { liveEl.className = 'rp-live'; liveEl.innerHTML = ''; }
+  }
   if (note) note.innerHTML = REPLAY.live.stream
     ? '● 真实对话流联动：Q=你的提问(蓝)、T=工具调用(绿✓/红✗)、A=助手回答(青)。'
       + '数据源是 WorkBuddy 会话日志的真实事件流，你发消息/我调工具都会自动长节点；'
@@ -9168,7 +9263,7 @@ function loadReplayRuns(text, opts){
   if (opts.keepSelected != null) REPLAY.selected = opts.keepSelected;
   renderReplayPanel();
   document.getElementById('replayDrop')?.classList.remove('show');
-  if (!opts.silent) showToast(`已载入 ${runs.length} 轮账本（只读回放，非真实执行）`, '#5ee0ff');
+  if (!opts.silent && !MAP_MODE) showToast(`已载入 ${runs.length} 轮账本（只读回放，非真实执行）`, '#5ee0ff');
   return { ok:true, runs:runs.length, kept:REPLAY.kept.length,
     dropped:REPLAY.realSeqs.filter(s => !kept.has(s)).length };
 }
@@ -9229,35 +9324,64 @@ function startLiveReplay(name){
 // v0.9.59 · 真实对话流联动：?stream=<sessionId> 轮询 /api/session-stream，
 // WorkBuddy 会话日志每次推进（你发消息/我调工具/出结果）自动长节点。只读投影，不写会话。
 function startSessionStream(name, tail, tools){
-  if (!/^[A-Za-z0-9_-]{1,80}$/.test(name)){
+  if (name !== 'auto' && !/^[A-Za-z0-9_-]{1,80}$/.test(name)){
     showToast('stream 会话名非法', '#ff8a8a'); return;
   }
   const url = '/api/session-stream/' + encodeURIComponent(name)
     + '?tail=' + (tail||6) + '&tools=' + (tools==null?4:tools);
   REPLAY.live.active = true;
   REPLAY.live.name = name;
+  REPLAY.live.requested = name;   // 记住 URL 里的原值，auto 模式下每帧据此刷新真实会话名
   REPLAY.live.stream = true;
+  // v0.9.60 · 状态条刷新（轻量，不重绘 3D）：每次轮询都更新"同步时间/次数"，
+  // 即使账本无变化也证明这条流是活的——用户要的正是"看得见的心跳"。
+  const refreshLiveChip = () => {
+    const el = document.getElementById('rpLive');
+    if (!el || !REPLAY.live.active) return;
+    const L = REPLAY.live;
+    const t = L.lastSync ? new Date(L.lastSync).toLocaleTimeString('zh-CN', {hour12:false}) : '—';
+    const latest = L.latest ? `#${L.latest.seq} ${L.latest.kind==='intent'?'Q':L.latest.kind==='tool'?'T':'A'} ${String(L.latest.context||'').slice(0,18)}` : '—';
+    el.className = 'rp-live show';
+    el.innerHTML = '<span class="rp-dot"></span>'
+      + `<span>联动中${LIVE_MODE_LABEL} · ${escHtml(L.name||'—')}</span><br>`
+      + `<span class="rp-kv">同步 ${escHtml(t)} · 轮询 ${L.ticks} · 更新 ${L.changed||0} · 节点 ${REPLAY.runs.length}</span><br>`
+      + `<span class="rp-latest">最新 ${escHtml(latest)}</span>`;
+  };
   const tick = (first) => {
     fetch(url, {cache:'no-store'})
       .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(data => {
         if (data && data.ok === false) throw new Error(data.error || 'stream error');
         REPLAY.live.ticks++;
+        REPLAY.live.lastSync = Date.now();
+        if (data && data.sessionFile && data.sessionFile !== REPLAY.live.name){
+          REPLAY.live.following = data.sessionFile;   // auto：显示真实跟随的会话
+          if (REPLAY.live.requested === 'auto') REPLAY.live.name = data.sessionFile; // 状态条显示真实会话
+        }
         const runs = (data && data.runs) || [];
-        if (!runs.length) return;
-        // 签名用 seq+kind+context，避免工具结果文本微调造成抖动重绘
-        const sig = runs.length + ':' + runs.map(x => x.seq+'.'+x.kind).join(',');
-        if (sig === REPLAY.live.lastSig) return;
-        const before = REPLAY.runs.length;
+        if (!runs.length){ refreshLiveChip(); return; }
+        REPLAY.live.latest = runs[runs.length-1];
+        // ★ v0.9.60 修复"画面毫无反应"：旧签名=runs.length+kind序列，
+        // tail=6 滑动窗口满后，新轮进/旧轮出 → 长度与 kind 序列都不变 → 误判"无变化"直接 return，
+        // 用户看到的就是死界面。新签名纳入每轮 seq + 提问/回答文本 + 工具名，
+        // 窗口滚动导致内容变了就一定会重绘；工具 result 输出仍不纳入（避免文本微调抖屏）。
+        const sig = runs.map(x => x.seq + '|' + x.kind + '|'
+          + String(x.context||'').slice(0,80) + '|' + (x.ts||'')).join('~');
+        const changed = sig !== REPLAY.live.lastSig;
+        refreshLiveChip();                     // 每次都刷新心跳，哪怕无内容变化
+        if (!changed) return;
         const prevSel = REPLAY.selected;
         REPLAY.live.lastSig = sig;
+        REPLAY.live.changed = (REPLAY.live.changed||0) + 1;
         const txt = JSON.stringify(data);
         loadReplayRuns(txt, {
           silent: !first, keepCamera: !first, keepSelected: prevSel,
         });
         REPLAY.live.note = data.note || '';
-        if (!first && REPLAY.runs.length > before){
-          showToast(`对话推进：第 ${REPLAY.runs.length} 个事件已上屏`, '#34f5a0');
+        if (!first){
+          const last = runs[runs.length-1];
+          const kind = last.kind==='intent' ? '你的提问' : last.kind==='tool' ? '工具调用' : '助手回答';
+          showToast(`对话推进 · #${last.seq} ${kind} 已上屏`, '#34f5a0');
         }
       })
       .catch(e => { if (first) showToast('对话流载入失败：' + e.message, '#ff8a8a'); });
@@ -9271,13 +9395,176 @@ function startSessionStream(name, tail, tools){
     get state(){
       return { active:REPLAY.live.active, name:REPLAY.live.name, stream:true,
         ticks:REPLAY.live.ticks, runs:REPLAY.runs.length, kept:REPLAY.kept.slice(),
-        selected:REPLAY.selected };
+        selected:REPLAY.selected, changed:REPLAY.live.changed||0,
+        lastSync:REPLAY.live.lastSync, latest:REPLAY.live.latest,
+        chip:document.getElementById('rpLive')?.textContent||'' };
     },
   };
 }
+// ── v0.9.61 · 思考地图（决策骨架，非对话复述）──────────────────────────
+// 增益：把散落在几十轮日志里的决策/未选之路并列呈现——对话文字里看不到这些被摆在一起。
+// 只读投影：chosen/unknown 严格照 /api/thought-map 解析结果，不猜、不编造。
+const MIND = { active:false, data:null, timer:null, lastSig:null, ticks:0, changed:0,
+  lastSync:null, name:null, requested:null, following:null, expanded:new Set() };
+
+function mindEsc(s){ return escHtml(String(s == null ? '' : s)); }
+
+function mindSig(d){
+  if (!d) return '';
+  const ds = Array.isArray(d.decisions) ? d.decisions : [];
+  return ds.map(x => x.seq+'|'+(x.chosen||[]).join('/')+'|'+(x.freeText||'')+'|'+x.inView).join('~');
+}
+
+function renderMindMap(){
+  const panel = document.getElementById('tmPanel');
+  const statsEl = document.getElementById('tmStats');
+  const body = document.getElementById('tmBody');
+  const note = document.getElementById('tmNote');
+  if (!panel || !body || !MIND.data) return;
+  const d = MIND.data;
+  const s = d.stats || {};
+  const decisions = Array.isArray(d.decisions) ? d.decisions : [];
+
+  // 统计条：一眼看到决策密度与放弃的路数——这才是"增益信息"
+  statsEl.innerHTML = ''
+    + `<span>议题 ${s.intentRounds||0} 轮</span>`
+    + `<span class="taken">决策 ${s.decisions||0}</span>`
+    + `<span class="roadnot">未选之路 ${s.roadsNotTaken||0}</span>`
+    + `<span class="view">视野内 ${decisions.filter(x=>x.inView).length}</span>`;
+
+  // 决策卡片：选中的路=绿，未选=灰删除线，自由输入=琥珀；视野外淡化并标注。
+  // 视野边界：按 inView 从第一个 true 处插一条分隔线（并在其后标"模型视野内"）。
+  let boundaryShown = false;
+  const cards = [];
+  for (const dec of decisions){
+    if (dec.inView && !boundaryShown){
+      cards.push('<div class="mp-boundary">模型视野起点 · 更早的决定它可能已忘记</div>');
+      boundaryShown = true;
+    }
+    const isCur = dec.inView;
+    const q = mindEsc(dec.question || dec.header || '（未命名决策）');
+    const h = dec.header ? `<span class="mp-h">${mindEsc(dec.header)}</span>` : '';
+    const ev = (dec.evidence||[]).map(e => {
+      const nm = mindEsc(e.name||'tool');
+      return `<span class="mp-tool">${nm}${e.ok?'':' ✗'}</span>`;
+    }).join('');
+    const roads = [];
+    // 选中
+    for (const o of (dec.options||[])){
+      if (o.chosen === true){
+        const desc = MIND.expanded.has(dec.seq+'-'+o.label) && o.desc
+          ? `<div class="mp-desc">${mindEsc(o.desc)}</div>` : '';
+        roads.push(`<div class="mp-road taken"><span class="mp-mark">✓</span><span class="mp-label">${mindEsc(o.label)}</span></div>${desc}`);
+      }
+    }
+    // 自由输入（用户填的答案不在候选里）
+    if (dec.freeText){
+      roads.push(`<div class="mp-road free"><span class="mp-mark">✎</span><span class="mp-label">${mindEsc(dec.freeText)}（自由输入）</span></div>`);
+    }
+    // 未选之路：可点开看当时的选项描述（"没走的那条路写了什么"）
+    for (const o of (dec.options||[])){
+      if (o.chosen === false){
+        const key = dec.seq+'-'+o.label;
+        const open = MIND.expanded.has(key);
+        const desc = open && o.desc ? `<div class="mp-desc">${mindEsc(o.desc)}</div>` : '';
+        roads.push(`<div class="mp-road not" data-expand="${mindEsc(key)}" style="cursor:pointer">`
+          + `<span class="mp-mark">${open?'▾':'▸'}</span><span class="mp-label">${mindEsc(o.label)}</span></div>${desc}`);
+      }
+    }
+    if (!dec.choiceKnown){
+      roads.push('<div class="mp-road free"><span class="mp-mark">?</span>'
+        + '<span class="mp-label">答案未解析到（result 缺失，不猜）</span></div>');
+    }
+    cards.push(`<div class="mp-dec ${isCur?'cur':'out'}" data-dec="${dec.seq}">`
+      + `<div class="mp-q"><span class="mp-n">#${dec.seq}</span>${h}<span>${q}</span></div>`
+      + `<div class="mp-path">${roads.join('')}</div>`
+      + (ev ? `<div class="mp-ev"><b>依据</b> ${ev}</div>` : '')
+      + `</div>`);
+  }
+
+  if (!decisions.length){
+    body.innerHTML = '<div class="mp-empty">本会话尚无「让你做选择」的决策点。<br>思考地图只画真实决策，不编造议题。</div>';
+  } else {
+    body.innerHTML = cards.join('');
+  }
+  // 未选之路展开/收起
+  body.querySelectorAll('.mp-road.not[data-expand]').forEach(el => {
+    el.addEventListener('click', () => {
+      const k = el.getAttribute('data-expand');
+      if (MIND.expanded.has(k)) MIND.expanded.delete(k); else MIND.expanded.add(k);
+      renderMindMap();
+    });
+  });
+  // 点决策卡 → 在 3D 里高亮对应节点（若 stream 正联动，seq 对齐的是 intent 序号）
+  body.querySelectorAll('.mp-dec[data-dec]').forEach(el => {
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('.mp-road.not')) return;
+      const seq = Number(el.getAttribute('data-dec'));
+      if (typeof highlightReplayOrb === 'function') highlightReplayOrb(seq);
+    });
+  });
+
+  // 联动状态（复用"活着"的可见心跳）
+  const L = MIND;
+  const t = L.lastSync ? new Date(L.lastSync).toLocaleTimeString('zh-CN',{hour12:false}) : '—';
+  document.getElementById('tmBadge').textContent = L.active
+    ? `联动中${STANDALONE?' · 常驻':''} · 轮询 ${L.ticks}` : '只读投影';
+  note.innerHTML = L.active
+    ? `● 跟随 ${mindEsc(L.following||L.name||'—')} · 同步 ${mindEsc(t)} · 更新 ${L.changed}。`
+      + '决策/未选之路/依据都从 WorkBuddy 会话日志确定性抽取：每个 AskUserQuestion 的选项+你的选择都是真实事件，'
+      + '没被选中的就是"未选之路"。chosen 解析不到标 ? 不猜。'
+    : '● 决策骨架来自真实会话日志的只读投影：选中的路=绿、未选之路=灰（点开看当时写了什么）、自由输入=琥珀。'
+      + '虚线+淡化=已掉出模型 tail=6 视野（它可能已忘记这些决定）。不写会话、不新增完成信号。P4【真人】待验。';
+  panel.classList.add('show');
+}
+
+function startMindStream(name, tail){
+  const q = new URLSearchParams(location.search);
+  const auto = name === 'auto';
+  const url = 'http://127.0.0.1:8770/api/thought-map/' + encodeURIComponent(name) + '?tail=' + (tail||6);
+  MIND.active = true;
+  MIND.name = name;
+  MIND.requested = name;
+  const tick = (first) => {
+    fetch(url, {cache:'no-store'})
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(data => {
+        if (data && data.ok === false) throw new Error(data.error || 'map error');
+        MIND.ticks++;
+        MIND.lastSync = Date.now();
+        if (data && data.sessionFile) MIND.following = data.sessionFile;
+        const sig = mindSig(data);
+        if (sig !== MIND.lastSig){
+          MIND.lastSig = sig;
+          MIND.changed++;
+          MIND.data = data;
+          renderMindMap();
+          if (!first) showToast(`思考地图更新：第 ${(data.decisions||[]).length} 个决策已上屏`, '#a78bfa');
+        } else if (first){
+          MIND.data = data;
+          renderMindMap();
+        }
+      })
+      .catch(e => { if (first) showToast('思考地图载入失败：' + e.message, '#ff8a8a'); });
+  };
+  tick(true);
+  if (MIND.timer) clearInterval(MIND.timer);
+  MIND.timer = setInterval(() => tick(false), 1500);
+  window.__cockpitMind = {
+    get state(){ return { active:MIND.active, name:MIND.name, following:MIND.following,
+      ticks:MIND.ticks, changed:MIND.changed,
+      decisions:(MIND.data&&MIND.data.decisions||[]).length,
+      stats:(MIND.data&&MIND.data.stats)||null }; },
+    data(){ return MIND.data; },
+  };
+}
+
 function bootReplayUI(){
   document.getElementById('rpClose')?.addEventListener('click', () => {
     document.getElementById('replayPanel')?.classList.remove('show');
+  });
+  document.getElementById('tmClose')?.addEventListener('click', () => {
+    document.getElementById('tmPanel')?.classList.remove('show');
   });
   document.getElementById('rdCancel')?.addEventListener('click', () => {
     document.getElementById('replayDrop')?.classList.remove('show');
@@ -9316,10 +9603,18 @@ function bootReplayUI(){
       .catch(e => showToast('账本文件载入失败：' + e.message, '#ff8a8a'));
   }
   // URL ?stream=<sessionId> 真实对话流联动：轮询 WorkBuddy 会话日志投影（v0.9.59，全自动）
-  const st = new URLSearchParams(location.search).get('stream');
-  if (st && !new URLSearchParams(location.search).get('runs') && !rf){
-    const q = new URLSearchParams(location.search);
-    startSessionStream(st, Number(q.get('tail'))||6, q.get('tools')==null?4:Number(q.get('tools')));
+  const qAll = new URLSearchParams(location.search);
+  const st = qAll.get('stream');
+  if (st && !qAll.get('runs') && !rf){
+    startSessionStream(st, Number(qAll.get('tail'))||6, qAll.get('tools')==null?4:Number(qAll.get('tools')));
+  }
+  // v0.9.61 · ?map=1 思考地图：替代流水账面板，3D 场景仍随 stream 联动。
+  // 目标会话取 stream 参数（没有就用 auto），与 3D 节点同源。
+  if (qAll.get('map') === '1'){
+    const mapName = (st && st !== 'auto') ? st : 'auto';
+    // 隐藏流水账面板，交给地图面板（3D 节点照常长，只是不显示旧面板）
+    document.getElementById('replayPanel')?.classList.remove('show');
+    startMindStream(mapName, Number(qAll.get('tail'))||6);
   }
   // URL ?live=<name> 实时联动：轮询 live 账本（助手手动写入，降级方案）
   const lv = new URLSearchParams(location.search).get('live');

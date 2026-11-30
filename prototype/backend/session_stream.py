@@ -198,10 +198,19 @@ def project(jsonl_path, project_slug="d-code-ai-agent-3d-cockpit-research",
 
 def resolve_session_path(name, projects_dir=DEFAULT_PROJECTS_DIR,
                          project_slug="d-code-ai-agent-3d-cockpit-research"):
-    """按白名单 name 定位会话 jsonl，杜绝目录穿越。"""
+    """按白名单 name 定位会话 jsonl，杜绝目录穿越。
+
+    name='auto' → 取该 slug 下最近修改的 .jsonl（当前活跃会话），
+    免去手填 sessionId —— 填错/填旧 ID 是"看不到联动"的常见来源。
+    """
     if not SESSION_NAME_RE.match(name):
         raise ValueError("invalid session name")
     base = (Path(projects_dir) / project_slug).resolve()
+    if name == "auto":
+        candidates = [p for p in base.glob("*.jsonl") if p.is_file()]
+        if not candidates:
+            raise ValueError("no session jsonl found for auto")
+        return max(candidates, key=lambda p: p.stat().st_mtime_ns).resolve()
     fp = (base / (name + ".jsonl")).resolve()
     if base not in fp.parents:
         raise ValueError("path traversal blocked")

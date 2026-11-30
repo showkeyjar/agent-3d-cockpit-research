@@ -416,6 +416,34 @@ async def session_stream(name: str, tail: int = 6, tools: int = 4):
         payload = await asyncio.to_thread(project, fp, tail_intents=tail, tools_per_intent=tools)
         payload["ok"] = True
         payload["session"] = name
+        payload["sessionFile"] = fp.stem      # auto 模式下告诉前端实际跟随的是哪个会话
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "project failed: " + str(e)}, status_code=500)
+
+
+# ── v0.9.61 · 思考地图投影（只读）──────────────────────────────────────
+# ?map=1 轮询本路由：WorkBuddy 会话 jsonl → 决策骨架（议题/决策/未选之路/依据/视野）。
+# 与 session-stream 同数据源、同白名单；只读投影，不写会话、不编造。
+@app.get("/api/thought-map/{name}")
+async def thought_map(name: str, tail: int = 6):
+    import asyncio
+    try:
+        from thought_map import resolve_session_path, project as project_thought_map
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "projector unavailable: " + str(e)}, status_code=500)
+    try:
+        fp = resolve_session_path(name)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    if not fp.is_file():
+        return JSONResponse({"ok": False, "error": "session not found"}, status_code=404)
+    tail = max(1, min(12, tail))
+    try:
+        payload = await asyncio.to_thread(project_thought_map, fp, tail_intents=tail)
+        payload["ok"] = True
+        payload["session"] = name
+        payload["sessionFile"] = fp.stem
         return JSONResponse(payload, headers={"Cache-Control": "no-store"})
     except Exception as e:
         return JSONResponse({"ok": False, "error": "project failed: " + str(e)}, status_code=500)
