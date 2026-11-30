@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-thinking-map MCP Server — 把 DSH 插件的三个纯函数工具封装成 WorkBuddy 可调用工具。
+thinking-map MCP Server — 把 DSH 插件的纯函数能力封装成 WorkBuddy 可调用工具。
 
 与旧 agent-3d-cockpit MCP 的关键区别：
   - 零后端依赖：不需要 uvicorn 8770 / 看门狗 / 35B 单槽 / WebSocket；
   - 零 DOM / 零 Three.js：只做只读投影，输入全部由调用方显式给出；
-  - 同工具名同参数形态：thinking_map_build / digest_horizon / progress_audit。
+
+五个工具（2026-11-30 起）：
+  - session_report    【推荐单一入口】喂一份账本，一次出审计+视野+脑图+大纲+轨迹；
+  - thinking_map_build / digest_horizon / progress_audit  三个原子只读工具（保留，供单用）；
+  - ledger_persist   唯一写盘工具（把导出账本落盘）。
+  拆分成多个工具曾把参数/倒数据的复杂度转嫁给用户；session_report 收敛为一个入口。
 
 诚实边界（不可回退）：
   - 不写账本、不改会话状态、不新增完成信号；P4 与用户收益标 [真人] 待验。
@@ -29,6 +34,7 @@ from thinking_map_core import (
     parse_json,
 )
 from ledger_store import LedgerError, persist_ledger
+from full_report import build_full_report
 
 server = MCPServer(
     name="thinking-map",
@@ -169,6 +175,54 @@ async def ledger_persist(
         return f"ledger_persist 输入错误：{e}"
     except OSError as e:
         return f"ledger_persist 写盘失败：{e}"
+
+
+@server.tool()
+async def session_report(
+    runs_json: str,
+    question: str = "",
+    candidates_json: str = "",
+    groups_json: str = "",
+    source: str = "",
+    persist: bool = False,
+    filename: str = "",
+) -> str:
+    """【推荐入口】喂一份浏览器导出的账本，一次拿到整份会话全景报告。
+
+    一次调用整合四件事（原来要记 4 个工具名+4 种参数+手动倒数据）：
+      ① P1/P2/P3 进展真实性审计  ② tail=6 模型视野边界
+      ③ Mermaid 思考地图 + 可编辑大纲 + 轮次轨迹
+
+    Args:
+        runs_json: 必填，浏览器「导出 runs .json」内容——exportRuns('json') 整包或裸数组。
+        question: 可选，本轮任务；缺省取账本第一条 context。
+        candidates_json: 可选，真实推演候选 [{label,rationale?,steps?}]；不提供则不编造候选树。
+        groups_json: 可选，簇分组二维数组 [[0,1],[2]]。
+        source: 候选来源标注（llm/fast/local/offline）。
+        persist: 默认 False（只读展示）；True 时把账本落盘并把路径附在报告末尾。
+        filename: persist=True 时的落盘文件名（不含扩展名）。
+
+    只读派生自调用方账本：不伪造轮次/候选/凭据。报告固定标注 P4【真人】待验。
+    """
+    try:
+        payload = json.loads(runs_json)
+    except Exception as e:
+        return f"session_report 输入错误：runs_json 不是合法 JSON：{e}"
+    try:
+        r = build_full_report(payload, question, candidates_json, groups_json, source)
+    except Exception as e:
+        return f"session_report 输入错误：{e}"
+    out = r["markdown"]
+    if persist:
+        try:
+            p = persist_ledger(payload, filename, "", False)
+            out += "\n\n---\n\n## 账本已落盘\n"
+            out += "- 路径：" + p["path"] + "\n"
+            out += "- 轮数 " + str(p["runs"]) + "，视野内 " + str(len(p["kept_seqs"])) + "，已掉出 " + str(p["dropped_count"]) + "\n"
+            out += "- 落盘只保证数据还在，不代表用户感到进展。"
+        except (LedgerError, OSError) as e:
+            out += "\n\n---\n\n## 落盘失败（报告本身仍有效）\n- " + str(e)
+    return out
 
 
 if __name__ == "__main__":

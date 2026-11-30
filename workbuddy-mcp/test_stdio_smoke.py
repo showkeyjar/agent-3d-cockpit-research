@@ -56,7 +56,7 @@ class StdioSmokeTest(unittest.TestCase):
             send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
             listing = recv()
             names = {t["name"] for t in listing["result"]["tools"]}
-            self.assertEqual(names, {"thinking_map_build", "digest_horizon",
+            self.assertEqual(names, {"session_report", "thinking_map_build", "digest_horizon",
                                      "progress_audit", "ledger_persist"})
 
             turns = json.loads(FIXTURE.read_text(encoding="utf-8"))["turns"]
@@ -72,6 +72,33 @@ class StdioSmokeTest(unittest.TestCase):
             self.assertIn("视野内 seq：3, 4, 5, 6, 7, 8", text)
             self.assertIn("第1轮（第7轮起）", text)
             self.assertIn("【真人】待验", text)
+
+            # 聚合入口：一次调用出全报告（默认 persist=false，不写盘）
+            fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+            runs = fixture["runs"] if isinstance(fixture.get("runs"), list) else [
+                {"seq": t["seq"], "status": t["status"], "context": "测试任务",
+                 "exec": {"source": t["source"], "tokens": 40, "chain": ["output"]},
+                 "output": "真实产出" if t.get("has_output") else "", "tasks": []}
+                for t in turns
+            ]
+            send({
+                "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                "params": {
+                    "name": "session_report",
+                    "arguments": {
+                        "runs_json": json.dumps({"runs": runs}, ensure_ascii=False),
+                        "question": "冒烟测试任务",
+                    },
+                },
+            })
+            report = recv()
+            rtext = report["result"]["content"][0]["text"]
+            self.assertIn("# 会话全景报告", rtext)
+            self.assertIn("## 一、进展真实性审计", rtext)
+            self.assertIn("## 二、模型视野边界", rtext)
+            self.assertIn("## 三、思考地图", rtext)
+            self.assertIn("```mermaid", rtext)
+            self.assertNotIn("## 账本已落盘", rtext)  # 默认不写盘
         finally:
             for stream in (proc.stdin, proc.stdout, proc.stderr):
                 try:

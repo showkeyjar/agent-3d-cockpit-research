@@ -6,6 +6,9 @@ node_modules/
 __pycache__/
 *.pyc
 
+# ── 账本数据（真实会话执行内容，落盘到 workbuddy-mcp/ledger/，不进仓库）──
+workbuddy-mcp/ledger/
+
 # ── 运行时产物与密钥 ──
 *.log
 *.db
