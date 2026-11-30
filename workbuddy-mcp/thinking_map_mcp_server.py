@@ -18,6 +18,8 @@ thinking-map MCP Server — 把 DSH 插件的三个纯函数工具封装成 Work
 
 from __future__ import annotations
 
+import json
+
 from mcp.server.mcpserver import MCPServer
 
 from thinking_map_core import (
@@ -26,6 +28,7 @@ from thinking_map_core import (
     digest_horizon as core_digest_horizon,
     parse_json,
 )
+from ledger_store import LedgerError, persist_ledger
 
 server = MCPServer(
     name="thinking-map",
@@ -128,6 +131,44 @@ async def progress_audit(trace_json: str) -> str:
         )
     except Exception as e:
         return f"progress_audit 输入错误：{e}"
+
+
+@server.tool()
+async def ledger_persist(
+    runs_json: str,
+    filename: str = "",
+    directory: str = "",
+    allow_overwrite: bool = False,
+) -> str:
+    """把浏览器「导出 runs .json」的账本落盘，并附可直接消费的投影（解决页面关闭即丢账本）。
+
+    这是本 server 唯一写文件的工具，但它只写【调用方提供的原始账本】：
+    不伪造轮次、不补造凭据、不修改来源数据。投影（turns/trace）是纯只读派生。
+
+    Args:
+        runs_json: 必填，浏览器导出内容——exportRuns('json') 整包对象或裸 runs 数组，JSON 字符串。
+        filename: 可选，落盘文件名（不含扩展名）；缺省用 UTC 时间戳。
+        directory: 可选，目录；缺省为 workbuddy-mcp/ledger/。
+        allow_overwrite: 默认 False——文件已存在会报错；确需覆盖才传 True。
+
+    返回落盘路径、轮数、以及 digest_horizon 可直接消费的视野摘要。
+    落盘只保证「数据还在」，不保证用户感到进展；P4/用户收益仍【真人】待验。
+    """
+    try:
+        payload = json.loads(runs_json)
+        r = persist_ledger(payload, filename, directory, allow_overwrite)
+        return "\n".join([
+            "账本已落盘：" + r["path"],
+            "- 轮数 " + str(r["runs"]) + "，视野内真实轮 " + str(r["real_turns"])
+            + "，已掉出 " + str(r["dropped_count"]) + "，非真实轮 " + str(r["non_real_count"]),
+            "- 视野内 seq：" + ", ".join(str(x) for x in r["kept_seqs"]),
+            "- 文件内含 projections：turns_for_digest_horizon / trace_for_progress_audit，可直接取用。",
+            "- 注意：本工具不伪造轮次；落盘 ≠ 用户感到进展，P4/用户收益【真人】待验。",
+        ])
+    except (LedgerError, ValueError) as e:
+        return f"ledger_persist 输入错误：{e}"
+    except OSError as e:
+        return f"ledger_persist 写盘失败：{e}"
 
 
 if __name__ == "__main__":

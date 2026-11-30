@@ -90,7 +90,8 @@ class ConsistencyTest(unittest.TestCase):
         import thinking_map_mcp_server as srv
 
         names = {t.name for t in asyncio.run(srv.server.list_tools())}
-        self.assertTrue({"thinking_map_build", "digest_horizon", "progress_audit"}.issubset(names),
+        self.assertTrue({"thinking_map_build", "digest_horizon", "progress_audit",
+                         "ledger_persist"}.issubset(names),
                         f"已注册工具：{sorted(names)}")
 
         # 同名遮蔽检查：模块级 digest_horizon 必须是工具函数，但内部调用 core 别名，

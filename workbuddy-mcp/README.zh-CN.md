@@ -11,6 +11,7 @@
 | `thinking_map_build` | 语义分叉树 + 会话事件 + 轮次账本 → Mermaid 脑图 + 可编辑 Markdown 大纲 + 轮次轨迹（含 tail=6 视野边界） |
 | `digest_horizon` | 哪些真实轮仍在模型摘要视野内、哪些从哪一轮起掉出、哪些不进摘要 |
 | `progress_audit` | 按 P1/P2/P3 审计假进度、演示模拟、综合终版、无输入数据分析、来源四态 |
+| `ledger_persist` | 把浏览器「导出 runs .json」落盘成项目内文件（唯一写盘工具），附投影供视野/审计工具直接消费 |
 
 ## 与 DSH 插件的关系
 
@@ -42,10 +43,26 @@
 cd D:/code/ai/agent-3d-cockpit-research/workbuddy-mcp
 D:/tools/Python312/python.exe test_consistency.py   # 5/5：Node↔Python 逐字段一致 + 工具注册
 D:/tools/Python312/python.exe test_stdio_smoke.py   # 1/1：真实 stdio 握手 + tools/call
+D:/tools/Python312/python.exe test_ledger_persist.py # 6/6：投影正确性 + 覆盖保护 + 原始账本不被篡改
 ```
+
+### 落盘一个真实会话账本
+
+原型 `_runs` 只存在浏览器内存、从不落盘——页面一关账本就没了。用法：
+
+1. 在驾驶舱页面连续提问若干轮；
+2. 点时间线的「导出 runs .json」，把内容存成文件；
+3. 调 `ledger_persist`（`runs_json` 传导出的 JSON 字符串，`filename` 给个会话名），
+   文件写入 `workbuddy-mcp/ledger/<会话名>.json`；
+4. 落盘文件里 `projections.turns_for_digest_horizon` 可直接传给 `digest_horizon`，
+   `projections.trace_for_progress_audit` 可直接传给 `progress_audit`。
+
+缺省拒绝覆盖同名文件；确需覆盖传 `allow_overwrite: true`。
 
 ## 诚实边界（不可回退）
 
-- 三个工具都是**只读投影**：输入全部由调用方显式给出，不读会话、不写账本、不新增完成信号。
+- 前三个工具是**只读投影**：输入全部由调用方显式给出，不读会话、不写账本、不新增完成信号。
+- 第四个 `ledger_persist` 会写文件，但只写**调用方提供的原始账本**：不伪造轮次、不补造凭据、不自动合并；投影为纯只读派生。
+- 落盘只解决「数据还在」；不保证「用户感到进展」，也不把跨会话拼接的账本说成同会话语义遗忘。
 - 调用方不得编造候选、轮次或凭据；缺证据时工具会报错或标不可判定。
 - P4「可感知性」与用户收益无法从账本判定，一律标 **【真人】待验**。测试通过 ≠ 用户思考因此更好；六个研究假设在真人数据进来前不得转正。

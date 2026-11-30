@@ -24,7 +24,7 @@
 
 ---
 
-> **载体方向（2026-11-30）**：3D 原型已冻结为研究证据库，不再作为独立产品继续开发。可携带的能力已抽成两个轻量载体：DSH 工具插件 [`dsh-plugin/`](dsh-plugin/) 与 WorkBuddy MCP server [`workbuddy-mcp/`](workbuddy-mcp/)（同为思考地图导出 / 进展真实性审计 / tail=6 语义视野边界三个只读工具）。本仓库保留研究问题、审计证据与回归基线。
+> **载体方向（2026-11-30）**：3D 原型已冻结为研究证据库，不再作为独立产品继续开发。可携带的能力已抽成两个轻量载体：DSH 工具插件 [`dsh-plugin/`](dsh-plugin/) 与 WorkBuddy MCP server [`workbuddy-mcp/`](workbuddy-mcp/)（思考地图导出 / 进展真实性审计 / tail=6 语义视野边界三个只读工具 + 账本落盘）。本仓库保留研究问题、审计证据与回归基线。
 
 ## 这是什么
 
