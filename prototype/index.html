@@ -23,6 +23,9 @@
      相机 aspect、renderer、_safeViewHalfTan 全改读 canvas 自身 clientWidth/Height，自动适配新区域。
      注意：canvas 有固有默认尺寸 300×150，必须显式给 width/height（不能只靠 inset 拉伸）。 */
   body.docked3d #scene{ top:0; left:0; width:58%; height:100%; }
+  /* 沉浸态（I）是全屏呈现形态：即使仍带 docked3d class 也强制 canvas 铺满，避免分屏/贴地轨道挤在 58% 小窗里。
+     JS 侧进沉浸时也会主动退出停靠态（见 keydown I 分支），这里作 CSS 兜底。 */
+  body.immersive #scene{ width:100% !important; }
   /* 停靠态把信息面板区（候选卡）平移到紧贴 3D 视窗右侧，让 3D 与面板拼合、消除中间空档。
      卡片区 top:120 让开顶部 progressHud/cameraHud（bottom≈90），不重叠。 */
   body.docked3d #cardContainer{ left:58%; right:auto; margin-left:14px; }
@@ -2432,6 +2435,12 @@ window.addEventListener('keydown', e => {
       document.activeElement !== document.getElementById('msgInput')){
     const on = !document.body.classList.contains('immersive');
     document.body.classList.toggle('immersive', on);
+    // P6：沉浸态是全屏呈现形态，若正处于停靠态（58% 小窗）先退出回全屏，避免贴地轨道/分屏挤在小窗里错位。
+    if (on && document.body.classList.contains('docked3d')){
+      document.body.classList.remove('docked3d');
+      _sync3DRegion();
+      const lbl = document.getElementById('dock3dLbl'); if (lbl) lbl.textContent = '视窗';
+    }
     // v0.9.11.9 修正：v0.9.8 的 0.30 是旧 pitch 语义（正值=相机升高俯瞰，0.38→0.30=放平）；
     // v0.9.11.4 后 pitch 语义翻转为「只抬注视点不抬相机，正值=仰视」——若沿用 0.30，
     // 沉浸态会变成平视眼位却视线上抬约 17°看天。改为沿用 CAM_HOME.pitch（水平视线），
@@ -2444,6 +2453,13 @@ window.addEventListener('keydown', e => {
   if ((e.key === 'v' || e.key === 'V') &&
       document.activeElement !== document.getElementById('msgInput')){
     stereoOn = !stereoOn;
+    // P6：立体水平分屏按全屏宽算（renderStereo 用 innerWidth*0.5），停靠态 58% 小窗下会错位——
+    // 开启立体时先退出停靠态回全屏。
+    if (stereoOn && document.body.classList.contains('docked3d')){
+      document.body.classList.remove('docked3d');
+      _sync3DRegion();
+      const lbl = document.getElementById('dock3dLbl'); if (lbl) lbl.textContent = '视窗';
+    }
     setHud();
     showToast(stereoOn ? '立体渲染已开启（水平分屏）' : '立体渲染已关闭',
                stereoOn ? '#66ccff' : '#88ddee');

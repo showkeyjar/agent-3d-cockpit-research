@@ -7,6 +7,20 @@
 
 ---
 
+## v0.9.64 · 2026-12-10 · 布局 P6 收尾：沉浸态（I）／立体（V）在停靠态下自动回全屏
+
+沉浸态与立体分屏是**全屏呈现形态**（立体水平分屏按 `innerWidth*0.5` 计算左右眼），
+若在停靠态（58% 小窗）下开启会错位。本版让二者进入时**主动退出停靠态回全屏**：
+
+- **CSS 兜底**：`body.immersive #scene{ width:100% !important }`，即使仍带 `docked3d` class 也强制 canvas 铺满。
+- **keydown I 分支**：进入沉浸时若处于停靠态，移除 `docked3d`、`_sync3DRegion()` 同步尺寸、复位 `#dock3dLbl` 为「视窗」。
+- **keydown V 分支**：同上，开启立体前先退出停靠态，避免左右眼分屏挤在小窗里。
+
+运行时验收（独立端口 8772 + Playwright `_p6_immersive.js`）：停靠态下按 I / V 均 `docked→false`、
+canvas 宽 835→1440（回全屏），`I_exits_docked=true V_exits_docked=true`，`JS_ERRORS=[]`。
+
+- 已知边界：WebXR 路径未在停靠态专门适配（WebXR 本身要求独立 immersive session，非 DOM 布局）。
+
 ## v0.9.63 · 2026-12-10 · 布局 P6：3D 退居一侧——可切换「全屏 ↔ 左侧视窗」，把右侧让给面板
 
 用户反馈「3D 展示占据太大视野，需要缩减」。选项 D（退居一侧/缩成小窗）——3D canvas 是全屏背景层，
