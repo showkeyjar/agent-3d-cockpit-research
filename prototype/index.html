@@ -15,8 +15,19 @@
   *{box-sizing:border-box;margin:0;padding:0;}
   html,body{height:100%;overflow:hidden;background:#02030a;color:var(--text);
     font-family:"Segoe UI","PingFang SC",system-ui,sans-serif;}
-  #scene{position:fixed;inset:0;display:block;z-index:0;cursor:grab;touch-action:none;}
+  #scene{position:fixed;top:0;left:0;width:100%;height:100%;display:block;z-index:0;cursor:grab;touch-action:none;}
   #scene:active{cursor:grabbing;}
+  /* ── P6 布局：3D 退居一侧（缩成左侧小窗）──
+     默认仍全屏（body 无 docked3d）。加 body.docked3d 后，canvas 收成左侧一块有界区域，
+     右侧让给卡片/结果等 2D 面板——回应「3D 占据太大视野」。机位公式/不变量零改动：
+     相机 aspect、renderer、_safeViewHalfTan 全改读 canvas 自身 clientWidth/Height，自动适配新区域。
+     注意：canvas 有固有默认尺寸 300×150，必须显式给 width/height（不能只靠 inset 拉伸）。 */
+  body.docked3d #scene{ top:0; left:0; width:58%; height:100%; }
+  /* 停靠态把信息面板区（候选卡）平移到紧贴 3D 视窗右侧，让 3D 与面板拼合、消除中间空档。
+     卡片区 top:120 让开顶部 progressHud/cameraHud（bottom≈90），不重叠。 */
+  body.docked3d #cardContainer{ left:58%; right:auto; margin-left:14px; }
+  /* 停靠态给 3D 区一个右边界描边，提示「这是一块视窗」而非整个背景 */
+  body.docked3d #scene{ border-right:1px solid rgba(95,224,255,.22); box-sizing:border-box; }
 
   /* ── 标题栏 — 顶部居中 ── */
   #headbar{position:fixed;top:14px;left:50%;transform:translateX(-50%);
@@ -64,6 +75,13 @@
   .branch-card .card-dot{width:10px;height:10px;border-radius:50%;
     display:inline-block;margin-right:8px;vertical-align:middle;
     box-shadow:0 0 8px currentColor;}
+  /* P1 可理解性：候选序号徽章——与 3D 路牌「N. label」同号，建立 3D↔卡片即时映射 */
+  .branch-card .card-num{display:inline-flex;align-items:center;justify-content:center;
+    min-width:20px;height:20px;padding:0 6px;margin-right:8px;vertical-align:middle;
+    border-radius:6px;font-size:12px;font-weight:700;line-height:1;
+    color:var(--ac,var(--cyan));border:1px solid var(--ac,var(--cyan));
+    background:color-mix(in srgb, var(--ac,var(--cyan)) 12%, transparent);
+    font-variant-numeric:tabular-nums;}
   .branch-card .card-label{font-size:14px;font-weight:600;display:inline;}
   .branch-card .card-meta{font-size:11px;color:var(--muted);margin-left:18px;margin-top:2px;}
   .branch-card .card-sub{font-size:12px;color:var(--muted);margin-left:18px;margin-top:3px;line-height:1.4;}
@@ -73,6 +91,14 @@
   .branch-card.active .pill{background:rgba(94,224,255,.12);}
   .card-expand{margin-top:8px;margin-left:18px;padding:8px 12px;
     background:rgba(0,0,0,.2);border-radius:6px;border-left:2px solid var(--ac,var(--cyan));}
+  /* P3 可理解性：显式「走这条」按钮——双击路牌/卡片易误触且不易发现，给一个可见兜底出发入口 */
+  .branch-card .card-go{position:absolute;right:10px;top:10px;
+    font-size:11px;font-weight:600;padding:4px 10px;border-radius:6px;cursor:pointer;
+    color:var(--ac,var(--cyan));border:1px solid var(--ac,var(--cyan));
+    background:color-mix(in srgb, var(--ac,var(--cyan)) 12%, transparent);
+    transition:background .15s,color .15s;}
+  .branch-card .card-go:hover{background:color-mix(in srgb, var(--ac,var(--cyan)) 26%, transparent);}
+  .branch-card .card-go:active{transform:translateY(1px);}
   .card-expand .step-row{display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0;}
   .card-expand .step-num{font-size:10px;color:var(--muted);min-width:18px;}
   .card-expand .step-text{flex:1;}
@@ -549,6 +575,18 @@
   #legend .lg-ring{width:12px;height:12px;border:2px solid var(--cyan);
     border-radius:50%;flex:none;box-sizing:border-box;}
   #legend b{color:var(--text);font-weight:600;min-width:52px;}
+  /* P3 可理解性：操作说明渐进披露——核心 3 条常驻，其余 6+ 条收进「更多操作」折叠层，
+     避免首屏一次性倾倒 9 条把用户淹没。 */
+  #legend .lg-more{display:none;margin-top:7px;padding-top:7px;
+    border-top:1px solid rgba(90,140,255,.15);}
+  #legend.lg-expanded .lg-more{display:block;}
+  #legend .lg-toggle{margin-top:8px;display:inline-flex;align-items:center;gap:5px;
+    font-size:10px;color:#8fa3c8;background:transparent;cursor:pointer;
+    border:1px solid rgba(90,140,255,.2);border-radius:6px;padding:3px 9px;
+    font-family:inherit;pointer-events:auto;}
+  #legend .lg-toggle:hover{color:#cfe4ff;border-color:var(--cyan);}
+  #legend .lg-toggle .arr{display:inline-block;transition:transform .15s;}
+  #legend.lg-expanded .lg-toggle .arr{transform:rotate(90deg);}
 
   /* ── 多智能体状态面板（预览车队）已删除（v0.9.28）──
      P1 诚实红线：车队的「进度 %」是无数据来源的循环动画（t 回环、pct 假进度，
@@ -877,6 +915,7 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   html.mode-opaque #legend,
   html.mode-opaque #customDirInput,
   html.mode-opaque #progressHud,
+  html.mode-opaque #cameraHud,
   html.mode-opaque #decisionChain,
   html.mode-opaque #decisionBtn{ display:none !important; }
 
@@ -913,6 +952,33 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   #progressHud.src-offline .ph-badge{ color:#ff7a8c; background:rgba(255,90,110,.16); border:1px solid rgba(255,90,110,.45); }
   #progressHud.is-busy .ph-step{ color:#ffd27f; background:rgba(255,177,61,.12); border-color:rgba(255,177,61,.3); }
   #progressHud.is-busy .ph-conc::after{ content:' ▍'; color:#ffd27f; animation:phblink 1s steps(2) infinite; }
+
+  /* ── P4 可理解性：镜头状态外显 HUD ──
+     挂在 progressHud 正下方同一视觉区。回答两个用户高频困惑：
+     「视角为什么在动？」和「我现在走到第几步 / 在看什么」。
+     纯只读投影：只读 isDriving/_gaze/_panHoldUntil/drag/_camDocked 等既有相机状态，
+     不写相机公式、不动 camAnchorYaw、不碰机位与中断态。 */
+  #cameraHud{
+    position:fixed; left:50%; top:96px; transform:translateX(-50%);
+    z-index:30; display:flex; align-items:center; gap:8px;
+    padding:5px 12px; border-radius:10px;
+    background:rgba(10,16,30,.72); border:1px solid rgba(95,224,255,.18);
+    backdrop-filter:blur(6px);
+    font-size:11.5px; line-height:1.3; color:#b9cbe8; pointer-events:none;
+    transition:border-color .2s;
+  }
+  body.immersive #cameraHud{ opacity:1; }   /* 与 progressHud 同：不随沉浸态压暗 */
+  #cameraHud .cam-dot{ flex:0 0 auto; width:8px; height:8px; border-radius:50%;
+    background:var(--camc,#5ee0ff); box-shadow:0 0 8px var(--camc,#5ee0ff); }
+  #cameraHud .cam-why{ flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #cameraHud .cam-why b{ color:var(--camc,#5ee0ff); font-weight:600; }
+  /* 不同镜头状态用不同强调色，扫一眼就知道是「系统在动」还是「我在控制」 */
+  #cameraHud.cam-driving{ border-color:rgba(95,224,255,.45); --camc:#5ee0ff; }
+  #cameraHud.cam-gaze{     border-color:rgba(255,177,61,.40); --camc:#ffb13d; }
+  #cameraHud.cam-pan{      border-color:rgba(155,140,255,.40); --camc:#9b8cff; }
+  #cameraHud.cam-user{     border-color:rgba(52,245,160,.40); --camc:#34f5a0; }
+  #cameraHud.cam-docked{   border-color:rgba(52,245,160,.30); --camc:#34f5a0; }
+  #cameraHud.cam-idle{     --camc:#7f93b3; }
   @keyframes phblink{ 50%{ opacity:.15; } }
 
   /* v0.9.25 · 风景→上下文闭环：用户从空间里「纳入」的关联以可核对标签条呈现（opaque 模式隐藏） */
@@ -1123,6 +1189,7 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   <button id="timelineBtn" title="本次旅程 2D 时间线：回看 / 对照 / 分叉重走 / 导出（T）">⇥ <span data-i18n="timelineBtn">时间线</span> <span id="tlCount">0</span></button>
   <button id="decisionBtn" title="决策溯源链：你问了什么、选了哪条、得出什么（D）">⛓ <span data-i18n="decisionBtn">决策链</span> <span id="dcCount">0</span></button>
   <button id="modelBtn" title="模型设置：配置大模型的地址/别名/密钥，改完立即生效，无需重启">⚙ <span data-i18n="modelBtn">模型</span></button>
+  <button id="dock3dBtn" title="3D 视野：全屏 ↔ 缩为左侧视窗（把右侧让给面板）">⛶ <span id="dock3dLbl">视窗</span></button>
 </div>
 
 <!-- 模型设置面板：独立产品能力——界面里配置大模型，热更新无需重启 -->
@@ -1150,6 +1217,8 @@ body.immersive #immersiveHud{display:block;opacity:1;}
 
 <!-- v0.9.23 · 实用化：常驻实质进展 HUD（一眼感知这一步的产出 / 来源 / 进度） -->
 <div id="progressHud"><span class="ph-step">第 0 步</span><span class="ph-conc">等待开始…</span><span class="ph-badge">—</span><span class="ph-meta"></span></div>
+<!-- P4 可理解性：镜头状态外显——用平白语言解释「视角为什么在动」，纯只读投影既有相机状态 -->
+<div id="cameraHud" class="cam-idle"><span class="cam-dot"></span><span class="cam-why">视角静止 · 等待你选一条路</span></div>
 <div id="contextTags"></div>
 
 <!-- v0.9.23 · 实用化：决策溯源链面板（D 键 / 顶栏按钮） -->
@@ -1349,18 +1418,27 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   <div class="lg-row"><span class="lg-line dash"></span><b>前方待选</b>虚线 · 暗</div>
   <div class="lg-row"><span class="lg-ring"></span><b>现在</b>分界位置</div>
   <div class="lg-row"><span class="lg-ring" style="border-style:dashed;border-color:#6fd2ff;opacity:.5"></span><b>分层环</b>候选模态所在高度（跨层=多种模态并存）</div>
+  <!-- P3 可理解性：操作说明渐进披露。核心 3 条常驻（看方向 / 前进 / 出发），
+       其余 6+ 条收进「更多操作」折叠层，避免首屏一次性倾倒 9 条淹没用户。 -->
   <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(90,140,255,.15);
               font-size:10px;line-height:1.7;color:#8fa3c8;">
-    左键拖拽转视角 · 右键 / Shift 拖拽平移<br>
-    滚轮缩放 · 双击路牌出发 · R 复位<br>
-    单击到达牌 = 看结果 · 单击走过的节点 = 后视镜<br>
-    Z = 回退一步（走错路时退回岔口）<br>
-    T = 本次旅程 2D 时间线（回看 / 对照 / 重走 / 导出）<br>
-    C = 本轮候选并排对比（对照各路规划与聚类）<br>
-    [ ] = 键盘选路（上一 / 下一方向）· Enter 出发<br>
-    Tab = 在候选 / 下一步方向间切换 · Esc 退出键盘选路<br>
-    单击沿途概念图卡 = 回看它来自哪段上下文（文本近似）
-    <div id="touchHint" style="display:none;margin-top:6px;color:#9fe6c8;" data-i18n="touchHint">触屏：长按路牌出发 · 轻点选中/看结果</div>
+    <div class="lg-core">
+      拖拽 = 转视角 · 滚轮 = 缩放<br>
+      单击路牌 = 选中 · 双击路牌 = 出发<br>
+      左侧卡片 / 「走这条」也能出发
+    </div>
+    <div class="lg-more">
+      右键 / Shift 拖拽平移 · R 复位视角<br>
+      单击到达牌 = 看结果 · 单击走过的节点 = 后视镜<br>
+      Z = 回退一步（走错路时退回岔口）<br>
+      T = 本次旅程 2D 时间线（回看 / 对照 / 重走 / 导出）<br>
+      C = 本轮候选并排对比（对照各路规划与聚类）<br>
+      [ ] = 键盘选路（上一 / 下一方向）· Enter 出发<br>
+      Tab = 在候选 / 下一步方向间切换 · Esc 退出键盘选路<br>
+      单击沿途概念图卡 = 回看它来自哪段上下文（文本近似）
+      <div id="touchHint" style="display:none;margin-top:6px;color:#9fe6c8;" data-i18n="touchHint">触屏：长按路牌出发 · 轻点选中/看结果</div>
+    </div>
+    <button type="button" id="lgToggle" class="lg-toggle" aria-expanded="false"><span class="arr">▸</span> 更多操作</button>
   </div>
   <div class="lg-speed"><span class="lbl">驾驶速度</span>
     <button class="spd" data-s="0.5">慢</button>
@@ -1409,9 +1487,12 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /* ── 渲染器 ── */
 const canvas = document.getElementById('scene');
+// P6：清掉历史 renderer.setSize 回写的内联宽高——内联优先级高于 CSS，会让 docked3d 的 width:58% 失效。
+// 尺寸从此完全由 #scene CSS 管（全屏 100% / 停靠 58%），JS 只同步绘制缓冲。
+canvas.style.width = ''; canvas.style.height = '';
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
+renderer.setSize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.75;
 
@@ -1419,7 +1500,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x02030a);
 scene.fog = new THREE.FogExp2(0x02030a, 0.005);
 
-const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.1, 1000);
+const camera = new THREE.PerspectiveCamera(70, (canvas.clientWidth || innerWidth) / (canvas.clientHeight || innerHeight), 0.1, 1000);
 camera.position.set(0, 6, 18);
 
 /* ── P6 沉浸形态：立体双眼（IPD=0.06）+ 沉浸 HUD + WebXR 预留 ── */
@@ -1485,6 +1566,21 @@ composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.28, 0.8, 0.95);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
+
+/* ── P6 布局：3D 区域尺寸同步 ──
+   默认全屏；body.docked3d 时 canvas 收成左侧 58% 小窗（见 #scene CSS）。
+   相机 aspect / renderer / bloom 全改读 canvas 自身 clientWidth/Height，
+   机位公式零改动，路牌安全视野(_safeViewHalfTan)也读 canvas 尺寸自动适配。 */
+function _sync3DRegion(){
+  const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+  const pr = Math.min(devicePixelRatio, 2);
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h, false);          // false=不回写 canvas CSS（尺寸由 #scene CSS 管）
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  if (bloom) bloom.resolution.set(w * pr, h * pr);
+  if (composer) composer.setSize(w, h);
+}
 
 /* ── 光照 ── */
 scene.add(new THREE.AmbientLight(0x1a2540, 0.9));
@@ -2145,7 +2241,7 @@ const trailHistory = [];
    左键拖拽=旋转，右键/中键/Shift 拖拽=平移，滚轮=缩放，R=复位。 */
 // v0.9.11.4 司机视角（高速公路追逐镜）：相机高度钉在离地 1.35m 的司机眼位，
 // dist = 相机在载具后方多远；pitch = 视线俯仰（只改注视点高度，不再抬相机）。
-const CAM_HOME = { yaw: Math.PI/4, pitch: -0.02, dist: 11 };
+const CAM_HOME = { yaw: Math.PI/4, pitch: -0.02, dist: 8 };   // P5：默认巡航 11→8m——11m 下主标题仅 ~12px/字勉强可读，8m 升到 ~17px/字（+38%）。只调默认后挂距离，机位公式/不变量不动
 const CY_EYE = 1.35;   // 司机眼位离地高度（相机高度钉死，永远是「地面上的眼睛」而非悬空无人机）
 // v0.9.14 到达停靠位：拿到结果后，机位沿「同一条路面中心线」向结果收近，
 // 停在结果牌上方（眼位 1.35m，牌沉在 -1.05m），略微下俯即可看清底下那块牌。
@@ -2772,6 +2868,7 @@ canvas.addEventListener('click', e => {
       REPLAY.selected = Number(info.replaySeq);
       renderReplayPanel();
       highlightReplayOrb(REPLAY.selected);
+      notifyIceTaskSelected(REPLAY.selected);
     } else {
       showMirror(info);
     }
@@ -3227,6 +3324,47 @@ function updateProgressHud(){
     badgeEl.textContent = _runs.length ? '已完成' : '—';
     metaEl.textContent = '';
   }
+}
+
+/* ── P4 可理解性：镜头状态外显 HUD ──
+   每帧读既有相机状态，用平白语言回答「视角为什么在动」，并带上「当前第几步 / 在看什么」。
+   纯只读投影：只读 isDriving / _gaze / _panHoldUntil / drag / _camDocked，不写相机公式、
+   不动 camAnchorYaw、不碰机位与中断态。优先级：用户拖拽 > 行驶 > 临时注视(结果牌/概念卡) >
+   点选带向(pan) > 停靠 > 静止。 */
+let _camHudState = '';   // 上一次的状态键，变了才写 DOM（避免每帧重排）
+function updateCameraHud(){
+  const hud = document.getElementById('cameraHud');
+  if (!hud) return;
+  const whyEl = hud.querySelector('.cam-why');
+  const now = performance.now();
+  const stepTxt = _runs.length ? `第 ${_runs.length} 步` : '起点';
+
+  let key, cls, why;
+  if (drag){
+    key = 'user'; cls = 'cam-user';
+    why = `<b>你在拖动视角</b> · 松手后停在这，机位不下道（${stepTxt}）`;
+  } else if (isDriving){
+    key = 'driving'; cls = 'cam-driving';
+    why = `<b>正在驶向你选的那条路</b> · 到站后镜头停在岔口（${stepTxt}）`;
+  } else if (_gaze){
+    key = 'gaze'; cls = 'cam-gaze';
+    why = `<b>看一眼刚拿到的结果</b> · 稍后自动回正（${stepTxt}）`;
+  } else if (now < _panHoldUntil){
+    key = 'pan'; cls = 'cam-pan';
+    why = `<b>视线带向选中的路牌</b> · 镜头没下道，稍后回正（${stepTxt}）`;
+  } else if (_camDocked){
+    key = 'docked'; cls = 'cam-docked';
+    why = `<b>停靠在结果牌上方</b> · 按 R 回到当前路况（${stepTxt}）`;
+  } else {
+    key = 'idle'; cls = 'cam-idle';
+    why = _runs.length
+      ? `<b>视角静止</b> · 等你选下一条路（${stepTxt}）`
+      : `<b>视角静止</b> · 等待你选一条路`;
+  }
+  if (key === _camHudState) return;   // 状态没变不重写，省重排
+  _camHudState = key;
+  hud.className = cls;
+  whyEl.innerHTML = why;
 }
 
 // ② 对话关键发现脊柱：每轮真实结论 → 轨道里程碑
@@ -3801,11 +3939,21 @@ function showNowBar(on){
 }
 // v0.9.50：窗口变化时重排 nowBar（图例高度随宽度变），顺带更新相机 aspect。
 window.addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
+  _sync3DRegion();          // P6：3D 区域尺寸（全屏 / 停靠小窗）驱动相机 aspect + renderer + bloom
   const bar = document.getElementById('nowBar');
   if (bar && bar.classList.contains('show')) showNowBar(true);
 });
+/* ── P6 布局：3D 退居一侧 切换 ── 默认全屏；切到停靠态 canvas 收成左侧 58% 小窗，右侧让给 2D 面板。
+   纯呈现层：机位公式/不变量不动，只同步 renderer/camera/bloom 到 canvas 新尺寸。 */
+function toggleDocked3D(){
+  const on = document.body.classList.toggle('docked3d');
+  _sync3DRegion();
+  const lbl = document.getElementById('dock3dLbl');
+  if (lbl) lbl.textContent = on ? '全屏' : '视窗';
+  showToast(on ? '3D 已缩为左侧视窗 · 右侧留给面板' : '3D 已恢复全屏', '#5ee0ff');
+  return on;
+}
+document.getElementById('dock3dBtn')?.addEventListener('click', toggleDocked3D);
 
 /* ── v0.9.11.5：驶过淡出（后视镜语义）
    行驶期间每帧检查前方已路过的分支牌：相对行驶方向的投影距离越过
@@ -4888,7 +5036,9 @@ function applyForecastResult(msg){
       // v0.9.50：牌宽 2.0m + 审阅机位 8m（见 applyForecastResult）。
       // 角间隔×半径 ≈ 0.295×7 = 2.07m > 2.0m 牌宽 → 屏幕不叠；
       // 8m 后挂下外侧牌中心+半宽收在右面板左缘内（实测标定）。
-      const sign = makeSign(c.label, _copy.sub, color, 2.0, _copy.hint);
+      // P1 可理解性：牌面补「N.」序号前缀，与右侧卡片 card-num 徽章同号同源（都按候选索引 i），
+      // 让用户在 3D 牌和卡片之间即时建立「同一候选」映射，不再两处来回对照。
+      const sign = makeSign(`${i+1}. ${c.label}`, _copy.sub, color, 2.0, _copy.hint);
       sign.position.set(bpos[0], bpos[1] + 2.7, bpos[2]);
       sign.userData.branchId = i;
       roadGroup.add(sign);
@@ -5101,6 +5251,15 @@ function bindCardHover(){
       }
     });
   });
+  // P3 可理解性：显式「走这条」按钮——不用找双击，单击即真实出发（复用 launchBranch，走真实执行路径）
+  // stopPropagation 避免触发卡片自身的 toggleCard（展开/收起），两个动作不互相干扰
+  document.querySelectorAll('.branch-card .card-go').forEach((btn) => {
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const goIdx = parseInt(btn.dataset.go, 10);
+      if (!isNaN(goIdx)) launchBranch(goIdx);
+    });
+  });
 }
 
 /* ── 渲染选择卡片 ── */
@@ -5129,12 +5288,13 @@ function renderBranchCards(candidates){
     const cust = c.custom ? ' style="border-color:rgba(255,177,61,.45)"' : '';
     return `
       <div class="branch-card${c.custom ? ' custom' : ''}"${cust} style="--ac:${col}" onclick="toggleCard(${i})" data-idx="${i}">
-        <span class="card-dot" style="background:${col};color:${col}"></span>
+        <span class="card-num">${i+1}</span>
         <span class="card-label">${MOD_TAG[c.modality||'text'] || ''}${escHtml(c.label)}</span>
         <div class="card-meta">${stepCount} 步 · ${escHtml(c.rationale || '')}</div>
         ${c.sub ? `<div class="card-sub">${escHtml(c.sub)}</div>` : ''}
         ${steps.length ? `<div class="card-pills">${steps.map(s => `<span class="pill">${escHtml(s)}</span>`).join('')}</div>` : ''}
         ${c.custom ? `<div class="card-sub" style="color:var(--orange)">自定义方向 · 双击卡片即真实执行（不伪造规划）</div>` : ''}
+        <button type="button" class="card-go" data-go="${i}" title="出发走这条路（等价于双击 3D 路牌 / 卡片）">走这条 ›</button>
       </div>
     `;
   }).join('');
@@ -8551,7 +8711,7 @@ window.explainFuture = explainFuture;
    右缘取 cardContainer 内实际最宽可见卡片左缘（容器恒 340px 但卡片常 ~280px），
    左缘取 proofBar/legend 右缘，上缘让开 HUD/thinkBar。返回半视锥 tan 上限。 */
 function _safeViewHalfTan(){
-  const W = innerWidth, H = innerHeight;
+  const W = canvas.clientWidth || innerWidth, H = canvas.clientHeight || innerHeight;
   let left = 8, right = W - 8;
   const cc = document.getElementById('cardContainer');
   if (cc && getComputedStyle(cc).display !== 'none'){
@@ -8672,6 +8832,8 @@ const clock = new THREE.Clock();
 function animate(){
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
+
+  updateCameraHud();   // P4 可理解性：每帧把「视角为何在动 + 第几步」外显到镜头 HUD（纯只读投影）
 
   // 相机：状态量各阻尼一次后直接定位，不再对 position 二次 lerp
   const d = 1 - Math.pow(0.001, dt);        // 帧率无关的阻尼系数
@@ -9111,6 +9273,7 @@ function renderReplayPanel(){
       REPLAY.selected = Number(el.dataset.seq);
       renderReplayPanel();
       highlightReplayOrb(REPLAY.selected);
+      notifyIceTaskSelected(REPLAY.selected);
     });
   });
   // v0.9.60 · 联动状态条：把"这条流是活的"做成可见信息，而不是靠猜。
@@ -9160,6 +9323,16 @@ function replayFrameCamera(){
   const dist = 12 + density*8;             // 12→20m
   cam.dist = cam.distT = dist;
   if (typeof manualCamDirty !== 'undefined') { try { manualCamDirty = true; } catch(e){} }
+}
+function notifyIceTaskSelected(seq){
+  if (window.parent === window) return;
+  const run = (REPLAY.runs || []).find(r => r.seq === Number(seq));
+  const taskId = run && String(run.run_id || '');
+  if (!taskId || !/^T-/i.test(taskId)) return;
+  let origin = '';
+  try { origin = new URL(document.referrer).origin; } catch (e) { return; }
+  if (!origin || origin === 'null') return;
+  window.parent.postMessage({ type: 'ice:task-selected', task_id: taskId }, origin);
 }
 function highlightReplayOrb(seq){
   // 回放总览：选中球放大、其余还原，不改变相机（避免总览机位被单个节点带走）。
@@ -9628,6 +9801,101 @@ function bootReplayUI(){
       kept:REPLAY.kept.slice(), realSeqs:REPLAY.realSeqs.slice() }; },
     parse: replayParsePayload,
   };
+  // ICE 控制台 → 3D：只接受 loopback 父页面的显式选择消息；
+  // 不写会话、不新增完成信号，只复用已有 runs 回放。
+  // v0.9.62 · ice:metrics → 3D 指标尺徽章：只读投影，源是 ICE 的指标契约状态。
+  // 不新增完成信号：achieved 由 ICE 判定，这里只显示与可点击回传。
+  let _metricsBadge = null;
+  function renderMetricsBadge(d){
+    let el = document.getElementById('iceMetricsBadge');
+    if (!d){ if (el) el.remove(); _metricsBadge = null; return; }
+    if (!el){
+      el = document.createElement('div');
+      el.id = 'iceMetricsBadge';
+      el.style.cssText = 'position:fixed;top:14px;right:16px;z-index:35;display:flex;align-items:center;gap:8px;'
+        + 'padding:7px 12px;border-radius:9px;border:1px solid var(--ac);background:rgba(6,12,24,.82);'
+        + 'backdrop-filter:blur(8px);cursor:pointer;font-size:11px;color:var(--ac);letter-spacing:.05em;'
+        + 'box-shadow:0 4px 14px rgba(0,0,0,.35);transition:transform .15s,box-shadow .15s;'
+        + 'user-select:none;';
+      el.addEventListener('mouseenter', () => { el.style.transform = 'translateY(-1px)'; el.style.boxShadow = '0 6px 18px rgba(0,0,0,.45)'; });
+      el.addEventListener('mouseleave', () => { el.style.transform = 'none'; el.style.boxShadow = '0 4px 14px rgba(0,0,0,.35)'; });
+      el.addEventListener('click', () => {
+        if (window.parent === window) return;
+        let origin = '';
+        try { origin = new URL(document.referrer).origin; } catch (e) { return; }
+        if (!origin || origin === 'null') return;
+        window.parent.postMessage({ type: 'ice:metrics-focus' }, origin);
+      });
+      document.body.appendChild(el);
+      _metricsBadge = el;
+    }
+    el.style.setProperty('--ac', d.color || '#5ee0ff');
+    el.textContent = '';
+    const dot = document.createElement('span');
+    dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:var(--ac);box-shadow:0 0 8px var(--ac);';
+    const label = document.createElement('span');
+    label.textContent = '指标尺 · ' + (d.text || '');
+    el.append(dot, label);
+  }
+  window.addEventListener('message', (event) => {
+    const data = event.data;
+    if (data && data.type === 'ice:metrics') {
+      if (event.source !== window.parent) return;
+      let mhost = '';
+      try { mhost = new URL(event.origin).hostname; } catch (e) { return; }
+      if (['127.0.0.1', 'localhost', '::1'].indexOf(mhost) < 0) return;
+      renderMetricsBadge(data.payload || null);
+      return;
+    }
+    if (data && data.type === 'ice:live-runs') {
+      // ICE 控制台对话 → 3D 节点生长：只读投影，runs 由控制台从真实对话事件累积。
+      if (event.source !== window.parent) return;
+      let lhost = '';
+      try { lhost = new URL(event.origin).hostname; } catch (e) { return; }
+      if (['127.0.0.1', 'localhost', '::1'].indexOf(lhost) < 0) return;
+      const liveRuns = Array.isArray(data.runs) ? data.runs : [];
+      try {
+        if (!liveRuns.length){
+          if (REPLAY.active){ clearReplayNodes(); REPLAY.active = false; REPLAY.runs = []; REPLAY.kept = []; REPLAY.realSeqs = []; }
+          window.__cockpitLiveRuns = { count: 0, at: Date.now() };
+          return;
+        }
+        const prevCount = REPLAY.runs.length;
+        loadReplayRuns(JSON.stringify({ schema: 'agent-3d-cockpit/runs@1', runs: liveRuns }),
+          { silent: true, keepCamera: REPLAY.active, keepSelected: REPLAY.selected });
+        if (liveRuns.length > prevCount){
+          const last = liveRuns[liveRuns.length - 1];
+          const klabel = last.kind === 'intent' ? '你的提问' : last.kind === 'tool' ? '工具调用' : '助手回答';
+          showToast('对话推进 · ' + klabel + ' 已上 3D（共 ' + liveRuns.length + ' 节点）', '#34f5a0');
+        }
+        window.__cockpitLiveRuns = { count: liveRuns.length, at: Date.now() };
+      } catch (e) {
+        showToast('ICE 对话流载入失败：' + e.message, '#ff8a8a');
+      }
+      return;
+    }
+    if (!data || data.type !== 'ice:select-task') return;
+    if (event.source !== window.parent) return;
+    let host = '';
+    try { host = new URL(event.origin).hostname; } catch (e) { return; }
+    if (['127.0.0.1', 'localhost', '::1'].indexOf(host) < 0) return;
+    if (!Array.isArray(data.runs) || !data.runs.length){
+      showToast('ICE 选择消息缺少 runs', '#ff8a8a');
+      return;
+    }
+    try {
+      loadReplayRuns(JSON.stringify({
+        schema: 'agent-3d-cockpit/runs@1',
+        runs: data.runs,
+      }));
+      window.__cockpitLastSelect = {
+        task_id: String(data.task_id || ''), count: data.runs.length, at: Date.now(),
+      };
+      showToast('已选择 ICE 任务 ' + (data.task_id || ''), '#5ee0ff');
+    } catch (e) {
+      showToast('ICE 任务载入失败：' + e.message, '#ff8a8a');
+    }
+  });
 }
 
 function init(){
@@ -9652,6 +9920,20 @@ function init(){
       showToast('驾驶速度：' + b.textContent.trim(), '#5ee0ff');
     });
   });
+  // P3 可理解性：图例「更多操作」折叠开关——默认只露核心 3 条，点开才显示全部快捷键
+  const lgToggle = document.getElementById('lgToggle');
+  if (lgToggle){
+    lgToggle.addEventListener('click', () => {
+      const expanded = document.getElementById('legend').classList.toggle('lg-expanded');
+      lgToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      lgToggle.querySelector('.arr').textContent = expanded ? '▾' : '▸';
+      lgToggle.lastChild.textContent = expanded ? ' 收起操作' : ' 更多操作';
+      // 图例展开/收起会改变自身高度，nowBar 是「坐在图例正上方」动态定位的，
+      // 必须跟着重排，否则展开后 nowBar 压在新增的操作文字上（截图实测的硬伤）。
+      const bar = document.getElementById('nowBar');
+      if (bar && bar.classList.contains('show')) showNowBar(true);
+    });
+  }
   document.getElementById('msgInput').addEventListener('keydown', e => {
     if (e.key === 'Enter') sendMessage();
   });
@@ -9689,6 +9971,16 @@ init();
   window.__p6Env = { stereoRenders: 0, composerRenders: 0, xrRenders: 0 };
   window.__cockpit = {
     get candidates() { return _currentCandidates; },
+    // 测试钩子：量 nowBar×图例 几何（验证图例展开后 nowBar 仍坐在其正上方、不压盖文字）
+    nowBarLegendGeom() {
+      const bar = document.getElementById('nowBar'), lg = document.getElementById('legend');
+      if (!bar || !lg) return null;
+      const b = bar.getBoundingClientRect(), l = lg.getBoundingClientRect();
+      return { barBottom: Math.round(b.bottom), legendTop: Math.round(l.top),
+               overlap: b.bottom > l.top + 2, barShown: bar.classList.contains('show'),
+               barStyleBottom: bar.style.bottom };
+    },
+    forceShowNowBarForTest() { showNowBar(true); },
     // v0.9.39：路牌文案纯函数钩子，供多样性断言（不依赖 3D 场景）
     signCopyForTest(c, i) { return signCopy(c, i); },
     signCopiesOfCurrent() { return (_currentCandidates || []).map((c, i) => signCopy(c, i)); },
@@ -9743,6 +10035,8 @@ init();
     get immersive() { return document.body.classList.contains('immersive'); },
     get curPos() { return (typeof currentPos !== 'undefined') ? currentPos.toArray() : null; },
     get camDist() { return cam.dist; },
+    // P6 布局：3D 退居一侧 切换（供验收脚本调用；module 作用域内，页面全局读不到）
+    toggleDocked3D() { return toggleDocked3D(); },
     get camYaw() { return cam.yaw; },
     get camPitch() { return cam.pitch; },
     // v0.9.14 到达停靠位读数
