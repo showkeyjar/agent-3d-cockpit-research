@@ -362,3 +362,17 @@
 | 持续跟随 E2E | 新增 `tools/p10_liveness.py`（`p10-report-liveness@1`）+ `p10_liveness_probe.js`：真实会话 jsonl 按 `AskUserQuestion` 决策行切 t1/t2/t3 前缀投影，路由层按 frame 区分父页周期与子页 `?report=1` 自取，时间步在上一帧 DOM 确认后推进；9 项检查含逐帧 DOM 同源、单调、toast 与第 4 周期去重 | `test_p10_liveness.py` 7/7 + `--selfcheck` 8/8；实跑 9/9 全绿：真实 2→3→4 决策 / 3→9→11 未选之路 / 22→22→36 节点，父页 5 次 fetch 仅 3 条消息 |
 
 **证据边界**：P0–P10 全部装置层 ✅。P10 证明「统一报告持续跟随、DOM 逐帧同源、无变化不重绘」，补丁端到端可用仍不等于已装入用户 ICE 工作树；DSH `desktop` 装载、ICE 控制台并发工作树合并、8790 启动仍需用户/ICE 侧执行；真人 M2 A/B + RQ5 H4.1 未采，H1–H4 全部【真人】待验，M3 未完成。
+
+---
+
+## 19. P11 宿主落地收口：自包含补丁交付与只读核验（2026-12-29）
+
+> P11 定义：P7–P10 已证明补丁端到端可用，但落地仍被「ICE 并发工作树合并 / DSH `desktop` 装载 / 8790 启动」三项人工动作与散落在四份文档的操作摩擦阻塞。P11 不碰用户工作树，把落地收口成**自包含补丁交付包 + 实时只读核验 + 一键证据封存**。操作规程见 [P11-HOST-ACTIVATION.md](P11-HOST-ACTIVATION.md)。
+
+| 项 | 变更 | 验证 |
+|---|---|---|
+| 检出并修正 CRLF 全文件 diff 隐患 | 真实 `ice/cockpit_console.py` 为 CRLF（3151/3151 行）；P7 `read_text()` 归一后直接 apply 会把全文件行尾改成 LF。P11 按原 EOL 生成 unified diff，并用 `git -c core.autocrlf=false apply` 在临时目录实测「应用逐字节等于 P7 输出 → 反向逐字还原」，真实补丁仅 **55 行 / 3 hunk** | `test_p11_activation.py` 7/7（含 LF/CRLF 双行尾、篡改检出、真实工作树只读）+ `selfcheck` 14/14 |
+| 自包含补丁交付 | 新增 `tools/p11_activation.py`（`p11-host-activation@1`）：`emit-patch` 产出 forward/reverse patch + sha256 清单 + 精确 check/apply/revert/verify 命令，ICE 侧 `git apply` 一行落地、一行回滚，无需本仓在场；锚点漂移或已应用时拒绝产出误导补丁 | `verify-patch` 7/7 检查全绿；源工作树应用前后 sha256 一致 |
+| 只读落地核验与封存 | `status` 汇总 P6 体检 + P10 跟随六要素 + 锚点四阶段诊断（`applicable`/`already_applied`/`anchor_drift`/`apply_unverified`）+ DSH 三 profile 装载 + 按归属排序的人工动作；`seal` 输出 `p11-result.json|md` | 实跑 `partial`（ok=15/warn=3/missing=0/pending_human=1）、控制台 `applicable`、DSH `desktop` 未装载、剩余人工动作 3；真人层未转正 |
+
+**证据边界**：P0–P11 全部装置层 ✅。P11 证明「补丁可自包含交付、行尾无损、应用/回滚逐字验真、落地状态可只读实时核验」，**不等于三项人工动作已执行，更不等于用户感到进展累积**；DSH `desktop` 装载、ICE 控制台合并、8790 启动仍需用户/ICE 侧执行；真人 M2 A/B + RQ5 H4.1 未采，H1–H4 全部【真人】待验，M3 未完成。
