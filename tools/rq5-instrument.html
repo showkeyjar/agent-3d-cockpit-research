@@ -117,6 +117,16 @@
     <h2>RQ5 跨轮感知量表（被试填写）</h2>
     <p class="sub">1=完全不同意 … 7=完全同意。请按真实感受作答；<b>本量表不参与任何运行时的完成度/门控判定</b>，仅供研究统计。</p>
     <div class="card"><div id="rqScaleBox"></div></div>
+    <div class="card" id="reportBindCard">
+      <h3>客观载荷绑定（可选 · progress-report@1）</h3>
+      <p class="sub">实验员可把 ≥7 轮任务结束时的宿主只读报告 JSON 粘贴并绑定，用于核对 tail=6 视野与掉出轮次；只保存有界摘要与指纹，<b>不会自动填写 r1–r5 或行为项</b>。</p>
+      <textarea id="reportJson" rows="3" placeholder='粘贴 {"schema":"progress-report@1", ...}；留空则 objective=null'></textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="btnBindReport" type="button">绑定客观摘要</button>
+        <button id="btnClearReport" type="button" class="ghost">清除绑定</button>
+      </div>
+      <p class="sub" id="reportBindStatus">未绑定（客观侧 objective=null，仍可正常提交）</p>
+    </div>
     <div class="card">
       <div class="q"><div class="lab">I1 · 访谈（关键）："你说有/没有进展时，是指前面几轮的工作<b>被记住并接上了</b>，还是每轮都像<b>从头开始</b>？"</div>
         <textarea id="rq_interview" rows="3"></textarea></div>
@@ -142,6 +152,7 @@
   <div class="toast" id="toast"></div>
 </div>
 
+<script src="p4-report-bind.js"></script>
 <script>
 /* ---------- RQ5 专项量表：测「跨轮累积是否被感知」，与 s1–s7 单轮量表正交 ---------- */
 /*  honesty：r 系列只问主观「感到」，不问"系统是否真记住"——后者是运行时事实，由账本衡量。 */
@@ -156,7 +167,7 @@ const PROTO_VER = 'rq5-v1';        // RQ5 专用工具版本（与单轮 m-instr
 const LS_KEY = 'rq5-records';
 const PROTO_URL = 'http://127.0.0.1:8770/';
 
-let S = { pid:null };
+let S = { pid:null, reportDigest:null };
 
 /* ---------- 工具 ---------- */
 const $ = s => document.querySelector(s);
@@ -199,6 +210,29 @@ function renderRScale(){
   }));
 }
 
+/* ---------- 客观只读报告绑定（P4 装置层；不触碰主观量表/行为项） ---------- */
+function paintReportBind(){
+  const d = S.reportDigest;
+  $('#reportBindStatus').textContent = d
+    ? `已绑定 ${d.report_contract} · 指纹 ${d.report_fp} · 决策 ${d.report_decisions} / 视野内 ${d.report_kept} / 掉出 ${d.report_dropped} · ${d.report_source}`
+    : '未绑定（客观侧 objective=null，仍可正常提交）';
+}
+$('#btnBindReport').addEventListener('click', ()=>{
+  try {
+    const parsed = JSON.parse($('#reportJson').value.trim());
+    S.reportDigest = window.P4ReportBind.extractReportDigest(parsed);
+    paintReportBind();
+    toast('客观摘要已绑定（量表分数未改动）');
+  } catch(e) {
+    S.reportDigest = null;
+    paintReportBind();
+    toast('绑定失败：' + e.message);
+  }
+});
+$('#btnClearReport').addEventListener('click', ()=>{
+  S.reportDigest = null; $('#reportJson').value = ''; paintReportBind();
+});
+
 $('#btnSubmit').addEventListener('click', ()=>{
   const rec = { pid:S.pid, prototype_ver:PROTO_VER, proto_url:PROTO_URL, ts:new Date().toISOString() };
   let ok=true;
@@ -211,6 +245,7 @@ $('#btnSubmit').addEventListener('click', ()=>{
   rec.rq_think_aloud = $('#rq_think_aloud').value.trim();
   rec.rq_interview = $('#rq_interview').value.trim();
   rec.rq_notes = $('#rq_notes').value.trim();
+  if(S.reportDigest) Object.assign(rec, S.reportDigest);
   if(!ok){ toast('请完成 r1–r5 与 B1/B2 两项行为记录'); return; }
   const all=getRecs(); all.push(rec); setRecs(all);
   paintSummary(rec);
@@ -229,7 +264,8 @@ function paintSummary(rec){
 
 /* ---------- 导出 ---------- */
 $('#btnNext').addEventListener('click', ()=>{
-  S = { pid:uid() };
+  S = { pid:uid(), reportDigest:null };
+  $('#reportJson').value = ''; paintReportBind();
   $$('input[type=radio]').forEach(r=>{ r.checked=false; });
   $$('label.on').forEach(l=>l.classList.remove('on'));
   ['rounds_done','rq_think_aloud','rq_interview','rq_notes'].forEach(id=>{ const el=$('#'+id); if(el) el.value=''; });
@@ -258,7 +294,8 @@ function toCSV(recs){
   const cols=['pid','prototype_ver','proto_url',
     'r1','r2','r3','r4','r5',
     'rq_anchor_recalled','rq_thread_used','rounds_done',
-    'rq_think_aloud','rq_interview','rq_notes','ts'];
+    'rq_think_aloud','rq_interview','rq_notes','ts',
+    ...window.P4ReportBind.DIGEST_KEYS];
   const esc=v=>{ v=v==null?'':String(v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
   let out='\uFEFF'+cols.join(',')+'\n';
   recs.forEach(r=> out+=cols.map(c=>esc(r[c])).join(',')+'\n');

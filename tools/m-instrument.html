@@ -132,6 +132,17 @@
           <label><input type="radio" name="fp_noticed" value="0">没注意到</label></div></div>
     </div>
 
+    <div class="card" id="reportBindCard">
+      <h2>客观载荷绑定（可选 · progress-report@1）</h2>
+      <p class="sub">实验员可把本轮宿主只读报告 JSON（<code>tools/p4_apparatus.py snapshot</code> 或 MCP <code>session_report_auto</code> 的 <code>progress_report</code> 字段）粘贴到下方并点「绑定」。只保存有界摘要与指纹，不保存会话原文；<b>不会自动填写任何量表分数</b>。</p>
+      <textarea id="reportJson" rows="3" placeholder='粘贴 {"schema":"progress-report@1", ...}；留空则记录仅含主观量表'></textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="btnBindReport" type="button">绑定客观摘要</button>
+        <button id="btnClearReport" type="button" class="ghost">清除绑定</button>
+      </div>
+      <p class="sub" id="reportBindStatus">未绑定（客观侧 objective=null，仍可正常提交）</p>
+    </div>
+
     <div class="card">
       <h2>定性备注</h2>
       <div class="q"><div class="lab">出声思维摘要</div>
@@ -163,6 +174,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
+<script src="p4-report-bind.js"></script>
 <script>
 /* ---------- 数据：任务脚本（满足 M0 双类型 + 缺数据版） ---------- */
 const TASKS = [
@@ -213,7 +225,7 @@ const LS_KEY = 'm-exp-records';
 const PROTO_VER = 'v0.9.43';
 
 /* ---------- 状态 ---------- */
-let S = { arm:null, task:null, pid:null };
+let S = { arm:null, task:null, pid:null, reportDigest:null };
 
 /* ---------- 工具 ---------- */
 const $ = s => document.querySelector(s);
@@ -284,6 +296,29 @@ function buildScale(){
   if(!$('#fscaleBox').children.length) renderScaleInto('#fscaleBox', FSCALE);
 }
 
+/* ---------- 客观只读报告绑定（P4 装置层；不触碰任何主观量表） ---------- */
+function paintReportBind(){
+  const d = S.reportDigest;
+  $('#reportBindStatus').textContent = d
+    ? `已绑定 ${d.report_contract} · 指纹 ${d.report_fp} · 决策 ${d.report_decisions} / 未选 ${d.report_unselected} / 视野内 ${d.report_kept} / 掉出 ${d.report_dropped} · ${d.report_source}`
+    : '未绑定（客观侧 objective=null，仍可正常提交）';
+}
+$('#btnBindReport').addEventListener('click', ()=>{
+  try {
+    const parsed = JSON.parse($('#reportJson').value.trim());
+    S.reportDigest = window.P4ReportBind.extractReportDigest(parsed);
+    paintReportBind();
+    toast('客观摘要已绑定（量表分数未改动）');
+  } catch(e) {
+    S.reportDigest = null;
+    paintReportBind();
+    toast('绑定失败：' + e.message);
+  }
+});
+$('#btnClearReport').addEventListener('click', ()=>{
+  S.reportDigest = null; $('#reportJson').value = ''; paintReportBind();
+});
+
 $('#btnSubmit').addEventListener('click', ()=>{
   // 收集
   const rec = { pid:S.pid, arm:S.arm, arm_override:S.arm_override || false, task_type:S.task.type, prototype_ver:PROTO_VER, ts:new Date().toISOString() };
@@ -303,6 +338,7 @@ $('#btnSubmit').addEventListener('click', ()=>{
   rec.think_aloud = $('#think_aloud').value.trim();
   rec.interview_note = $('#interview_note').value.trim();
   rec.notes = $('#notes').value.trim();
+  if(S.reportDigest) Object.assign(rec, S.reportDigest);
   if(!ok){ toast(isFpArm?'请完成 s1–s7 与指纹环专项 f1–f3 全部评分':'请完成 s1–s7 全部评分'); return; }
   const all = getRecs(); all.push(rec); setRecs(all);
   paintM3(rec);
@@ -338,7 +374,8 @@ function paintM3(rec){
 
 /* ---------- 导出 ---------- */
 $('#btnNext').addEventListener('click', ()=>{
-  S = { arm:null, task:null, pid:uid() };
+  S = { arm:null, task:null, pid:uid(), reportDigest:null };
+  $('#reportJson').value = ''; paintReportBind();
   // v0.9.43：清空上一被试的所有量表/判断题选中态，避免同一浏览器连续记录时残留污染
   // （尤其 f1–f3 / fp_noticed 直接依赖「本次实际看到」，残留会把 B2 的低分抬成虚假高分组）。
   $$('input[type=radio]').forEach(r=>{ r.checked=false; });
@@ -368,7 +405,8 @@ function toCSV(recs){
   // v0.9.43：f1/f2/f3/fp_noticed 为 B/B2 指纹环专项，非这两组写空值（CSV 列保留、值留空=缺值）。
   const cols=['pid','arm','arm_override','task_type','s1','s2','s3','s4','s5','s6','s7',
     'f1','f2','f3','fp_noticed',
-    'found_product','named_step','recited_evidence','took_result','think_aloud','interview_note','notes','prototype_ver','ts'];
+    'found_product','named_step','recited_evidence','took_result','think_aloud','interview_note','notes','prototype_ver','ts',
+    ...window.P4ReportBind.DIGEST_KEYS];
   const esc=v=>{ v=v==null?'':String(v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
   let out='\uFEFF'+cols.join(',')+'\n';
   recs.forEach(r=> out+=cols.map(c=>esc(r[c])).join(',')+'\n');

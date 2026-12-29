@@ -172,6 +172,7 @@ RQ5（§3）是唯一无法用运行时探针回答的问题——"用户是否�
 - 量表只问主观"感到"，不问"系统是否真记住"（后者是账本事实，由 Q-d `digest_kept_seqs` 衡量）——避免诱导被试报告不存在的可解释性。
 - `PROTO_VER=rq5-v1`；localStorage key `rq5-records`；CSV 含 BOM + RFC 转义。`window.__rq5` 测试钩子只读/注入，不参与任何判定。
 - **验证**：`tools/test_rq5_instrument.js` **17/17**（量表显示、B1/B2 必答校验、字段完整、CSV 对齐、复位、0 JS 错）。
+- **P4 客观只读绑定（2026-12-29）**：量表页新增可选 `progress-report@1` 绑定卡片，`tools/p4_apparatus.py snapshot/bind` 可把真实宿主零入参报告的 11 个有界摘要字段与真人记录分包绑定（`report_*`，绝不回填 r1–r5）；判定 H4.1 要求 `rounds_done>=7` 且客观 `report_dropped>=1`，低于门槛只标旗不伪造。操作规程见 [P4-HUMAN-APPARATUS.md](P4-HUMAN-APPARATUS.md) §4，UI 验证 `tools/test_p4_apparatus_ui.js` 17/17。
 
 ### 顺带修复：m-instrument 连续采集断点
 

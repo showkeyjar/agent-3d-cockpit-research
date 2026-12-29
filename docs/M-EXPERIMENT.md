@@ -149,6 +149,10 @@ interview_note text    Q1.2 归因访谈
 notes          text    其他
 prototype_ver  string  'v0.9.20' / 'v0.9.30'（含 P0）/ 'v0.9.43'（含指纹环专项 f 字段）
 ts             ISO8601 填写时间
+report_*       optional  11 个客观只读摘要字段（report_contract/report_profile/report_host/
+                        report_source/report_fp/report_decisions/report_unselected/report_kept/
+                        report_dropped/report_verdict/report_runs）；来自 progress-report@1，
+                        与主观量表严格分包，绝不回填 s/f/r 分数。见 P4-HUMAN-APPARATUS.md
 ```
 
 ---
@@ -200,7 +204,7 @@ ts             ISO8601 填写时间
 4. 出声思维执行任务 → 填量表 → 访谈。
 5. **C 组（H2.2，实验员手动覆盖）**：知情同意须概括告知「部分条件下系统行为可能被模拟」→ 手动点「改为 C」→ 打开 `?mode=decorative` → 完成任务 → **先填量表**（关键：deception 组的 s1–s7 必须在 debrief **之前**采集，否则被试知晓「执行是假的」后量表会被污染）→ 量表提交后 **debrief：明确告知该组执行为本地模拟、未调用模型，解释 deception 目的，并给被试退出数据权**。记录自然带 `arm=C`、`arm_override=true`。
 6. **B2 组（指纹环单变量对照，实验员手动覆盖）**：手动点「改为 B2」→ 打开 `?mode=no-fingerprint` → 完成任务 → 量表页会额外显示 f1–f3 + `fp_noticed`（B 组同样显示，二者对照）→ 提交。非 deception，无需 debrief。记录带 `arm=B2`、`arm_override=true`。
-7. 导出 JSON/CSV → 批量归集 → 按 §8 分析（C 组单列，B−C 检验 H2.2；B/B2 单列，B−B2 检验指纹环单变量效应）→ 填 §9 M3 清单。
+7. 导出 JSON/CSV →（可选但推荐）按 [P4-HUMAN-APPARATUS.md](P4-HUMAN-APPARATUS.md) §3.3 用 `tools/p4_apparatus.py snapshot/bind` 绑定零入参 `progress-report@1` 客观摘要 → 批量归集 → 按 §8 分析（C 组单列，B−C 检验 H2.2；B/B2 单列，B−B2 检验指纹环单变量效应）→ 填 §9 M3 清单。
 
 ---
 

@@ -262,3 +262,18 @@
 **ICE 控制台 iframe 的落地边界（诚实记录）**：`ice/cockpit_console.py` 处于 ICE 并发未提交工作树中（相对 HEAD +258/-1 行），本阶段刻意不修改该文件，以免把并发改动混入提交。控制台目前仍走兼容 `ice:live-runs`；3D 侧已原生支持 `ice:progress-report`，且 `cockpit_bridge.progress_report()` + `progress_report_postmessage()` 已备好标准转发入口。待 ICE 工作树稳定后，控制台只需把 `pushLiveRuns()` 改为转发 `/api/progress-report` 返回的载荷即可完全切到统一协议（约 10 行，无判据重算）。
 
 **证据边界**：P3 全绿只升级装置层 ✅（同一账本下三处计数一致、不倒数据不编造）；H1–H4 / P4 仍【真人】待验。P0–P3 全部装置层完成，P4 需真人数据。
+
+---
+
+## 12. P4 真人装置层执行记录（2026-12-29）
+
+目标：把「M2 A/B（+B0/B1/C/B2）+ RQ5 H4.1 的真人采集」接到 P0–P3 真正被激活的零入参工具上，使每条主观量表可核对当时的客观账本状态；**不代做真人、不伪造结论**。操作规程见 [P4-HUMAN-APPARATUS.md](P4-HUMAN-APPARATUS.md)。
+
+| 项 | 变更 | 验证 |
+|---|---|---|
+| 客观只读绑定器 | 新增 `tools/p4_apparatus.py`：`snapshot`（WorkBuddy 零入参 `build_auto_report` / ICE `cockpit_bridge.progress_report`）、`bind`（真人记录与客观摘要严格分包）、`selfcheck`；仅提取 11 个有界字段 + `fnv1a32` 确定性指纹，不存会话原文、不回填任何 s/f/r 分数 | `selfcheck` 真实会话通过（决策 4 / 未选之路 11 / 视野内 6 / 掉出 1 / 28 节点）；Python 8/8 |
+| 浏览器同源镜像 | 新增 `tools/p4-report-bind.js`（Node/浏览器通用）：`asciiJson` / `fnv1a32` / `validateReport` / `extractReportDigest`，与 Python 逐字一致；拒绝非 `progress-report@1`、非 `read_only`、summary 与 horizon 不一致的载荷 | 真实快照 + 中文/嵌套样例跨语言逐字段同指纹 |
+| 采集工具接线 | `tools/m-instrument.html` 与 `tools/rq5-instrument.html` 量表页增「客观载荷绑定」卡片（可选），11 个 `report_*` 字段入 JSON 与 CSV；绑定后主观量表零自动填分；「下一位被试」清空绑定；新增 `tools/chrome_helper.js` 复用原型浏览器路径解析 | UI 17/17 + 既有 M2 31/31、RQ5 17/17；MCP 8 文件全绿、DSH 22/22、3D `test_progress_report_ui.js` 13/13 |
+| 可执行协议 | 新增 `docs/P4-HUMAN-APPARATUS.md`：分组入口、零入参快照命令、绑定与 join 键、`n<5` 与 C/B2/`arm_override`、RQ5 ≥7 轮 + `report_dropped>=1` 有效性门槛 | 全链路只读写盘快照与本地浏览器 localStorage，不改宿主会话、不新增完成信号 |
+
+**证据边界**：P4 装置层全部完成 ✅ —— 证明「真实宿主账本可取、主观↔客观可逐条核对、两侧不混淆、不倒数据不编造」。**真人 M2 A/B + RQ5 H4.1 数据仍未采集；H1.1 / H1.2 / H2.1 / H2.2 / H3.1 / H4.1 全部保持【真人】待验，M3 不得宣布完成。**
