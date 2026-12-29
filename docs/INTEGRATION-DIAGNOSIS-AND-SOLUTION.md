@@ -307,3 +307,17 @@
 **ICE 既有失败归因（不混淆）**：`tests/test_pi_client.py::test_console_default_view_is_3d_not_a_slash_command` 失败源于并发工作树把 iframe 由默认加载改为按需加载（删了 `src="http://127.0.0.1:8770/"`），与 P0–P6 改动无关；应由 ICE 侧更新断言，勿回滚按需加载凑绿。
 
 **证据边界**：P0–P6 全部装置层 ✅ —— 从激活到全链路体检闸门均已就位，但当前仍有 3 项需用户/ICE 侧操作（`warn`），且**真人 M2 A/B + RQ5 H4.1 数据仍未采集，H1.1 / H1.2 / H2.1 / H2.2 / H3.1 / H4.1 全部【真人】待验，M3 不得宣布完成**。
+
+---
+
+## 15. P7 可执行激活与独立端口联通验证（2026-12-29）
+
+> P7 定义：把 P6 的 3 项 `warn` 按「可安全工程化 / 必须用户执行」严格分流，提供带安全门的可执行落地器与独立端口 E2E 验证。操作规程见 [P7-ACTIVATION-RUNBOOK.md](P7-ACTIVATION-RUNBOOK.md)。
+
+| 项 | 变更 | 验证 |
+|---|---|---|
+| 分流与命令生成 | 新增 `tools/p7_activate.py`（`p7-host-activation@1`）：`plan` 把非 ok 项分为 `auto_safe` / `user_required` / `human_layer`（真人层独立不混算）；`dsh-install-cmd` 与 `console-launch` 只生成经查证的命令，绝不代执行或伪造 ok | `test_p7_activate.py` 9/9 + `--selfcheck` 11/11；实跑 `plan=partial`，`auto_safe=1 / user_required=2 / human_layer=1` |
+| ICE 控制台增量安全门 | `ice-console-patch --check/--emit/--apply/--revert`：`git status` 脏工作树默认拒绝 `--apply`（除非显式 `--allow-dirty` 仅本地应用，绝不自动提交）；缺锚点拒绝盲改、幂等、`--revert` 只撤销带标记的最小块 | 临时干净 git 仓库 apply→revert 逐字还原；真实 ICE 并发工作树拒绝且不改字节；全文仅改 `openCockpit` 函数体 |
+| 独立端口 E2E | `verify-isolated --port 8797` 启动独立控制台验证 HTML 协议，绝不碰 8790，finally 必清子进程；**发现 `/api/health` 在 Pi RPC 未就绪时阻塞超时而 `/` 已 200**，故以静态页面为就绪判据并如实记录 health | 实跑 `ready=true, has_cockpit=true, has_legacy_compat=true, has_unified_protocol=false`（补丁未应用基线）；`--port 8790` 被硬拒绝 |
+
+**证据边界**：P0–P7 全部装置层 ✅。DSH `desktop` 插件装载、ICE 控制台并发工作树合并、8790 启动仍需用户/ICE 侧执行；**真人 M2 A/B + RQ5 H4.1 未采，H1–H4 全部【真人】待验，M3 未完成**。
