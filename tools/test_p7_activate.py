@@ -34,6 +34,9 @@ class TestP7Activate(unittest.TestCase):
         self.assertTrue(info["applied"])
         self.assertIn(p7.URL_NEW, patched)
         self.assertIn(p7.LOAD_HOOK, patched)
+        self.assertIn(p7.POLL_HOOK, patched)  # P10：持续跟随，非一次性快照
+        self.assertIn(p7.SIG_LINE, patched)   # P10：内容签名去重，无变化不重绘
+        self.assertIn("if (sig === _p10ReportSig) return;", patched)
         self.assertIn("pushProgressReport();", patched)
         self.assertIn("ice:live-runs", patched)  # 旧协议保留兼容
         self.assertNotIn("build_report", patched)

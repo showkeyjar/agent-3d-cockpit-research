@@ -51,23 +51,39 @@ URL_OLD = '$("cockpit").src = BACKEND + "/?t=" + Date.now();'
 URL_NEW = '$("cockpit").src = BACKEND + "/?report=1&tail=6&tools=2&t=" + Date.now();'
 # P8 修正：真实 HTML 中 URL_OLD 出现在 refreshHealth/startBackend/openCockpit 三处，
 # load 监听必须在顶层一次性注册（不能塞进某个条件分支），所有 iframe src 分支都要带 report=1。
+# P10 修正：只取一次会变「死界面」；加内容签名去重 + 周期跟随，签名变化才转发，
+# iframe 重载时清签名确保新页面必收到当前报告；无变化不重绘、不重复弹 toast。
+SIG_LINE = 'let _p10ReportSig = "";'
+SRC_LINE = 'let _p10LoadedSrc = "";'
+FLIGHT_LINE = "let _p10InFlight = false;"
 LOAD_HOOK = '$("cockpit").addEventListener("load", pushProgressReport);'
+POLL_HOOK = "setInterval(pushProgressReport, 3000);"
 CALL_HOOK = "  pushProgressReport();\n  if (taskId) {"
 HELPER = "\n".join([
     MARK_BEGIN,
+    SIG_LINE,
+    SRC_LINE,
+    FLIGHT_LINE,
     "function pushProgressReport() {",
-    '  if (!cockpitLoaded) return;',
+    "  if (!cockpitLoaded || _p10InFlight) return;",
+    "  const src = $(\"cockpit\").src;",
+    "  if (src !== _p10LoadedSrc) { _p10LoadedSrc = src; _p10ReportSig = \"\"; }",
+    "  _p10InFlight = true;",
     '  fetch(BACKEND + "/api/progress-report/auto?tail=6&tools=2", {cache: "no-store"})',
     "    .then(r => r.ok ? r.json() : null)",
     "    .then(d => {",
     '      if (d && d.report && d.report.schema === "progress-report@1") {',
+    "        const sig = JSON.stringify(d.report);",
+    "        if (sig === _p10ReportSig) return;",
+    "        _p10ReportSig = sig;",
     '        $("cockpit").contentWindow.postMessage(',
     '          { type: "ice:progress-report", report: d.report }, BACKEND);',
     "      }",
-    "    }).catch(() => {});",
+    "    }).catch(() => {}).finally(() => { _p10InFlight = false; });",
     "}",
     MARK_END,
     LOAD_HOOK,
+    POLL_HOOK,
     "",
 ])
 
@@ -122,19 +138,24 @@ def ice_console_patch(text: str) -> tuple[str, dict[str, Any]]:
         out = out[:fn_start] + body + out[fn_end:]
     out = out.replace(anchor, HELPER + anchor, 1)
     return out, {"applied": True, "already": False, "url_replacements": url_count,
-                 "markers": [MARK_BEGIN, URL_NEW, LOAD_HOOK, "pushProgressReport();"]}
+                 "markers": [MARK_BEGIN, URL_NEW, LOAD_HOOK, POLL_HOOK, "pushProgressReport();"]}
 
 
 def revert_ice_console_patch(text: str) -> tuple[str, dict[str, Any]]:
-    """纯函数：只撤销带标记的 P6/P7 增量，不动并发工作树的其它改动。"""
+    """纯函数：只撤销带标记的 P6/P7/P10 增量，不动并发工作树的其它改动。"""
     changed = False
     start = text.find(MARK_BEGIN)
     end = text.find(MARK_END)
     if start >= 0 and end > start:
         tail = text[end + len(MARK_END):].lstrip("\r\n")
-        first_nl = tail.find("\n")
-        if first_nl >= 0 and tail[:first_nl].strip() == LOAD_HOOK:
-            tail = tail[first_nl + 1:]
+        # 只清理紧随 MARK_END 的自身 hook 行，不误删并发工作树的其它代码
+        for _ in range(2):
+            first_nl = tail.find("\n")
+            line = tail[:first_nl].strip() if first_nl >= 0 else tail.strip()
+            if line in (LOAD_HOOK, POLL_HOOK):
+                tail = tail[first_nl + 1:] if first_nl >= 0 else ""
+            else:
+                break
         text = text[:start] + tail
         changed = True
     if URL_NEW in text:
@@ -394,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "ice-console-patch":
         path = ice_console_path(ice_root)
         if args.emit:
-            print(HELPER + "\n// 在 openCockpit() 中：\n" + URL_NEW + "\n  " + LOAD_HOOK + "\n  pushProgressReport();")
+            print(HELPER + "\n// 在 openCockpit() 中：\n" + URL_NEW + "\n  pushProgressReport();")
             return 0
         if args.check:
             print(json.dumps({"file": str(path), "git_state": git_dirty_status(path),

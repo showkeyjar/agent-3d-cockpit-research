@@ -43,6 +43,8 @@ ICE 文档明确要求「E2E 不得连接用户可能正在使用的 8790 实例
 
 > **P8 补充（2026-12-29）**：真实控制台 HTML 存在 3 处相同的 iframe src 锚点，P7 初版 `replace(...,1)` 与条件分支内的 load 监听在真实页面上不生效，且 8770 CORS 白名单不含 8790；两处已由 P8 沙箱 E2E 抓到并修正（见 [P8-SANDBOX-E2E.md](P8-SANDBOX-E2E.md)），建议直接以 P8 修正后的 `p7_activate.py` 生成 `--emit` 增量。
 
+> **P10 补充（2026-12-29）**：P7 初版只在 iframe `load` 取一次报告，会话继续推进时 3D 思考地图会停在首次快照。现增量已升级为「3s 周期跟随 + 内容签名去重 + 在途请求锁 + iframe `src` 变化才清签名」，由 P10 真实会话多帧 E2E 9/9 锁死（见 [P10-REPORT-LIVENESS.md](P10-REPORT-LIVENESS.md)）。请使用最新 `p7_activate.py` 生成 `--emit` 增量；同帧不重复弹 toast，新帧必更新。
+
 ## 4. 仍需用户执行的三项（脚本只给命令）
 
 1. **DSH 活跃 `desktop` profile 装载插件 0.3.0**：执行 `dsh-install-cmd` 输出的 `DSH_HOME=... "DSH NEXT.exe" --expose-internals ".../app.asar/lib/plugin-cli.js" desktop add ./dsh-plugin`，完成后重启 DSH profile；再跑 `p6_acceptance.py --strict` 复查。
