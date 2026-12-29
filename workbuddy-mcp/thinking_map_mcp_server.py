@@ -7,8 +7,9 @@ thinking-map MCP Server — 把 DSH 插件的纯函数能力封装成 WorkBuddy 
   - 零后端依赖：不需要 uvicorn 8770 / 看门狗 / 35B 单槽 / WebSocket；
   - 零 DOM / 零 Three.js：只做只读投影，输入全部由调用方显式给出；
 
-五个工具（2026-11-30 起）：
-  - session_report    【推荐单一入口】喂一份账本，一次出审计+视野+脑图+大纲+轨迹；
+六个工具（2026-12-29 起）：
+  - session_report_auto 【宿主自动入口·零入参】只读 WorkBuddy 当前会话 jsonl，出决策骨架+P1 证据；
+  - session_report    【显式账本入口】喂一份账本，一次出审计+视野+脑图+大纲+轨迹；
   - thinking_map_build / digest_horizon / progress_audit  三个原子只读工具（保留，供单用）；
   - ledger_persist   唯一写盘工具（把导出账本落盘）。
   拆分成多个工具曾把参数/倒数据的复杂度转嫁给用户；session_report 收敛为一个入口。
@@ -35,6 +36,7 @@ from thinking_map_core import (
 )
 from ledger_store import LedgerError, persist_ledger
 from full_report import build_full_report
+from conversation_adapter import build_auto_report
 
 server = MCPServer(
     name="thinking-map",
@@ -223,6 +225,32 @@ async def session_report(
         except (LedgerError, OSError) as e:
             out += "\n\n---\n\n## 落盘失败（报告本身仍有效）\n- " + str(e)
     return out
+
+
+@server.tool()
+async def session_report_auto(
+    session_id: str = "auto",
+    tail_intents: int = 6,
+    tools_per_intent: int = 4,
+) -> str:
+    """【宿主自动入口·零入参】直接只读 WorkBuddy 当前会话日志，一次出决策骨架 + 未选之路 + P1 工具证据。
+
+    不需要手工导出 runs.json，也不启动 8770 / uvicorn / 模型端点。
+    决策骨架来自真实 AskUserQuestion 事件与用户选择；工具成功执行按 P1 硬证据计入，
+    source 原样为 user / tool / assistant，不冒充 llm 执行链，也不套用 llm 四态审计判据。
+
+    Args:
+        session_id: 缺省 "auto" 自动锁定最近活跃的会话 jsonl；也可传明确 sessionId（白名单校验）。
+        tail_intents: 语义视野窗口（意图轮数），缺省 6。
+        tools_per_intent: 每轮工具采样上限，缺省 4。
+
+    只读投影：不写会话、不改执行链、不新增完成信号；P4 可感知性【真人】待验。
+    """
+    try:
+        r = build_auto_report(session_id, tail_intents, tools_per_intent)
+        return r["markdown"]
+    except Exception as e:
+        return f"session_report_auto 读取失败（请确认宿主会话日志存在，或改用 session_report 并显式提供账本）：{e}"
 
 
 if __name__ == "__main__":

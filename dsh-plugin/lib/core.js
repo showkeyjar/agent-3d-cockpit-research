@@ -12,6 +12,10 @@
  *   - 本文件不依赖 DSH 宿主，可在 node --test 下独立验证。
  */
 
+/** 版本化契约：与 workbuddy-mcp/thinking_map_core.py 同名常量保持一致。 */
+export const CONTRACT = 'progress-core@1';
+export const CORE_VERSION = '1.0.0';
+
 export const TAIL = 6;
 
 /** 真实轮判据：与 prototype/index.html 的 digestRealRuns() 同源 */

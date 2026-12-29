@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "thinking-map": {
+      "type": "stdio",
+      "command": "D:/tools/Python312/python.exe",
+      "args": [
+        "D:/code/ai/agent-3d-cockpit-research/workbuddy-mcp/thinking_map_mcp_server.py"
+      ]
+    },
+    "ice": {
+      "type": "stdio",
+      "command": "D:/code/ai/AI-Scientist-v3/.venv/Scripts/python.exe",
+      "args": [
+        "-m",
+        "ice",
+        "--config",
+        "D:/code/ai/ICE/config/ice.json",
+        "mcp"
+      ],
+      "env": {
+        "PYTHONPATH": "D:/code/ai/ICE",
+        "ICE_CONFIG": "D:/code/ai/ICE/config/ice.json"
+      }
+    }
+  }
+}

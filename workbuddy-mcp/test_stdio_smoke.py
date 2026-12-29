@@ -56,8 +56,8 @@ class StdioSmokeTest(unittest.TestCase):
             send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
             listing = recv()
             names = {t["name"] for t in listing["result"]["tools"]}
-            self.assertEqual(names, {"session_report", "thinking_map_build", "digest_horizon",
-                                     "progress_audit", "ledger_persist"})
+            self.assertEqual(names, {"session_report_auto", "session_report", "thinking_map_build",
+                                     "digest_horizon", "progress_audit", "ledger_persist"})
 
             turns = json.loads(FIXTURE.read_text(encoding="utf-8"))["turns"]
             send({

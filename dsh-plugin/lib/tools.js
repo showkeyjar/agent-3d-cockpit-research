@@ -1,5 +1,5 @@
 /**
- * tools.js — 四个模型可调用工具的纯定义工厂（session_report 为推荐单一入口）
+ * tools.js — 五个模型可调用工具的纯定义工厂（session_report_auto 为推荐零入参入口）
  *
  * 为什么用工厂：宿主提供 defineTool（@deepseek-ai/dsh-tools），本地 node --test
  * 没有宿主包。传入一个恒等函数即可在无 DSH 环境下验证工具名、schema 与 execute。
@@ -7,6 +7,7 @@
  */
 import { buildMindmap, digestHorizon, auditProgress, parseJson } from './core.js';
 import { buildFullReport } from './full-report.js';
+import { buildAutoReport } from './auto_adapter.js';
 
 const textOutput = {
   schema: { type: 'string' },
@@ -123,7 +124,7 @@ export function createTools(defineTool){
   const sessionReport = defineTool({
     name: 'session_report',
     description: [
-      '【推荐单一入口】喂一份浏览器导出的账本，一次拿到整份会话全景报告：P1/P2/P3 进展审计 + tail=6 模型视野边界 + Mermaid 思考地图 + 可编辑大纲 + 轮次轨迹。',
+      '【显式账本入口】喂一份浏览器导出的账本，一次拿到整份会话全景报告：P1/P2/P3 进展审计 + tail=6 模型视野边界 + Mermaid 思考地图 + 可编辑大纲 + 轮次轨迹。若不想倒数据，改用零入参 session_report_auto。',
       '原来要记 thinking_map_build / digest_horizon / progress_audit 三个工具名和三种参数、还要手动倒数据；三个原子工具本就从同一份账本分叉，此工具收敛为一个入口。',
       '只读派生自调用方账本：不伪造轮次/候选/凭据；候选缺省不编造。报告固定标注 P4【真人】待验。',
     ].join(' '),
@@ -153,5 +154,31 @@ export function createTools(defineTool){
     },
   });
 
-  return [sessionReport, thinkingMap, horizon, audit];
+  const sessionReportAuto = defineTool({
+    name: 'session_report_auto',
+    description: [
+      '【推荐零入参入口】自动只读当前 DSH 会话日志（session.v*.jsonl.zstd，Node 原生 zstd 解压），一次产出意图主线、tail=6 视野、真实工具 P1 硬证据与诚实边界。',
+      '无需导出或粘贴任何 JSON；不调用 8770 后端、不依赖模型端点、不写会话、不新增完成信号。',
+      'DSH 日志无候选树/AskUserQuestion 结构时不编造决策或未选之路；source 为 user/tool/assistant，不冒充 llm。',
+    ].join(' '),
+    parameters: {
+      session_id: { type: 'string', description: '可选，指定 DSH 会话 id；省略则取当前 cwd 最近活跃会话' },
+      cwd: { type: 'string', description: '可选，工作目录；省略则使用宿主当前目录' },
+      tail_intents: { type: 'number', description: '可选，视野窗口（默认 6）' },
+    },
+    output: textOutput,
+    async execute(args, exec){
+      guard(exec);
+      try {
+        const r = buildAutoReport({
+          sessionId: args.session_id,
+          cwd: args.cwd,
+          tailIntents: args.tail_intents,
+        });
+        return r.markdown;
+      } catch (e){ return failMessage('session_report_auto', e); }
+    },
+  });
+
+  return [sessionReportAuto, sessionReport, thinkingMap, horizon, audit];
 }

@@ -7,8 +7,8 @@ const identity = def => def;
 const tools = createTools(identity);
 const byName = n => tools.find(t => t.name === n);
 
-test('注册四个工具，名称与 inject 契约稳定', () => {
-  assert.deepEqual(tools.map(t => t.name), ['session_report', 'thinking_map_build', 'digest_horizon', 'progress_audit']);
+test('注册五个工具，名称与 inject 契约稳定', () => {
+  assert.deepEqual(tools.map(t => t.name), ['session_report_auto', 'session_report', 'thinking_map_build', 'digest_horizon', 'progress_audit']);
   for (const t of tools){
     assert.equal(typeof t.description, 'string');
     assert.ok(t.description.length > 20);

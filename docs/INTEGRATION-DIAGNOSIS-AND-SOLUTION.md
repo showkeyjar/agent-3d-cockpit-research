@@ -1,0 +1,247 @@
+# 本地智能体工具 × ICE 接入失效：归因与解决思路（2026-12-29）
+
+> 命题：`agent-3d-cockpit-research` 的产出（MCP 工具 / DSH 插件 / 3D 驾驶舱 / 进展审计判据）
+> 在本机各智能体工具与 ICE 体系里都「用不起来」。本文只做**可复核的事实归因 + 可落地的解决设计**，
+> 不把「装置层✅」冒充「用户收益✅」——P4 可感知性与 H1–H4 假设仍【真人】待验。
+
+---
+
+## 0. 一句话结论
+
+不是代码没写，而是**四层同时断链**：
+
+1. **激活断链**：主载体（WorkBuddy MCP、DSH 插件）根本没启用/没安装；
+2. **输入契约断链**：已写的工具全部要求调用方先手工导出并序列化 `*_json` 账本，与宿主无自动取数通道；
+3. **输出价值断链**：产物是孤立的 Markdown/Mermaid 报告，既不回写宿主、也不在宿主界面里改变用户的行动因果；
+4. **ICE 耦合断链**：ICE 没有消费本项目，而是**另起一套平行实现**并通过相对路径动态加载本项目的单个纯函数文件，形成多份判据漂移和重运行时负担。
+
+因此过去几轮「补弹窗 / 加常驻窗口 / 加思考地图」解决的都是第 3 层中的**呈现形态**，
+而前两层从未被打通——这正是「窗口弹出来了、信息也在账本里，但就是没用起来」的机制性原因。
+
+---
+
+## 1. 事实盘点（每条可复现）
+
+| 面 | 现状 | 证据 |
+|---|---|---|
+| WorkBuddy MCP | `thinking-map` 与 `agent-3d-cockpit` 均为 `"disabled": true` | `~/.workbuddy/mcp.json`；本会话工具目录中无 `mcp__thinking-map__*` |
+| WorkBuddy 技能 | `substantive-progress-audit` 硬性要求调 MCP 工具 + `present_files` 弹 3D | `~/.workbuddy/skills/substantive-progress-audit/SKILL.md` 第 0/2/3 节 |
+| DSH 插件 | `@xidong-ai/dsh-thinking-map@0.2.0` 已写、15/15 单测通过；**已装在 `~/.dsh/profiles/web`（link 到本仓库），但该 profile 不是当前运行的那一个**，宿主加载从未验证 | `~/.dsh/profiles/web/package.json` 含该 bundle 与 link；运行中 DSH NEXT 的 host.js 参数为 `C:\Users\smith\.dsh\profiles\desktop`（无该插件），harness 另用 `AppData\Roaming\dsh-desktop\harness\profiles\web`（仅 rate-limiter）；`dsh-plugin/package.json` 的 `dshWorkshop.evidence.install: null` |
+| Claude Code | 无 MCP 注册 | `~/.claude.json` → `mcpServers: []` |
+| Codex | 无 thinking-map / cockpit / ICE MCP 注册 | `~/.codex/config.toml` 仅 `node_repl` / `screenpipe` / `xiaozhi` / `ai-scientist` |
+| 3D 后端 | 8770 在线、8083 在线；README 已声明「3D 原型冻结为研究证据库，不作为独立产品」 | `curl 127.0.0.1:8770/` = 200；README 顶部「载体方向（2026-11-30）」 |
+| ICE 审计侧 | 已有自研 `ice/progress.py` + `ice/progress_cli.py` + `ice/mcp.py::ice_progress`，100 任务实跑 `pass (fail 0 / warn 0)`，视野内 6 / 掉出 59 / 不进摘要 35 | `python -m ice.progress_cli --db state/ice.db --tail 6` |
+| ICE 桥接侧 | `ice/cockpit_bridge.py` 动态加载 `../agent-3d-cockpit-research/workbuddy-mcp/thinking_map_core.py`（记录 sha256）；`health` = 200 | `default_home()` / `load_core()`；`python -m ice.cockpit_bridge health` |
+| ICE 控制台 | `ice/cockpit_console.py`（154 KB）用 iframe 嵌 8770 + Pi RPC，postMessage 双向联动（`ice:live-runs` / `ice:metrics` / `ice:select-task`）；8790 **当前未运行** | `README.md` 第 88–126 行；`curl 127.0.0.1:8790/` 无响应 |
+| ICE 工作树 | 30+ 文件处于未提交修改（含 `cockpit_console.py` / `progress.py` / `cli.py`），并发演进中 | `git status --short` |
+
+**关键反差**：ICE 侧不是「没接」，而是**接得过深且另起炉灶**；本项目侧不是「没写」，而是**没被激活且契约不可用**。
+
+---
+
+## 2. 四层归因（逐条可追到代码）
+
+### 2.1 激活断链：能力存在 ≠ 宿主可调用
+
+- `~/.workbuddy/mcp.json` 里两个自建 MCP 全被禁用。技能 `substantive-progress-audit` 却假设 `mcp__thinking-map__session_report` 必然存在，并要求「只给文字不弹 3D 视为技能执行失败」。于是用户点选技能时，流程在第 1 步就断了。
+- README 自己写明「MCP 工具没有手动调用按钮、也不出现在连接器管理页」——把发现权完全交给模型的按需调用，再叠加 `disabled: true`，等于双层隐藏。
+- DSH 侧 `dsh-plugin/` 完成了打包与单测，且曾在 `~/.dsh/profiles/web` 以 `link:` 安装；但该 profile 不是当前运行的 DSH NEXT 实例（其 host.js 指向 `~/.dsh/profiles/desktop`），harness 的 web profile 又是另一份目录，因此三个 profile 各说各话，宿主内工具加载始终未验证。
+- Claude Code / Codex 根本没有适配器配置。每个宿主一套注册方式，且本仓库没有提供可复制的注册片段。
+
+### 2.2 输入契约断链：工具要求用户「先倒数据」——违反项目自己的核心教训
+
+`workbuddy-mcp/thinking_map_mcp_server.py` 的 5 个工具签名（`session_report` / `thinking_map_build` / `digest_horizon` / `progress_audit` / `ledger_persist`）**全部以 `runs_json` / `trace_json` / `candidates_json` 字符串为必填输入**；`session_report` 的 docstring 写着「喂一份浏览器导出的账本」。DSH 侧 `dsh-plugin/lib/tools.js` 完全同构。
+
+这造成一个死循环：
+
+```
+宿主（WorkBuddy / DSH / Claude Code / Codex）没有标准接口把「当前会话账本」交给工具
+        ↓
+模型要么要求用户手工导出 JSON，要么只能编造一份 runs_json
+        ↓
+前者 = 把参数与倒数据复杂度转嫁用户（2026-11-30 已明令避免）
+后者 = 违反「不伪造轮次/凭据」的诚实边界
+        ↓
+工具在真实会话中永远不被调用
+```
+
+更矛盾的是，本项目其实**已经实现了自动取数**：`prototype/backend/session_stream.py::resolve_session_path('auto')` 与 `thought_map.py::project()` 能直接读 `~/.workbuddy/projects/<slug>/<sessionId>.jsonl`；但这条能力被绑死在 8770 uvicorn + 浏览器轮询链上，而声称「零后端依赖」的 MCP/DSH 工具反而没有复用它。仓库里因此并存**两条互不兼容的数据管线**：
+
+**P0 实跑还暴露了第三层隐蔽契约冲突——判据域不匹配**：若把 `session_stream.project()` 的真实会话 runs 直接喂给 `build_full_report()` / `audit_progress()`，会因判据要求 `source ∈ {llm, fast, local, offline}` 而把 user/tool/assistant 节点全量误报为 `UNKNOWN_SOURCE`，并对提问/工具轮误报 6 条 `P2_MISSING_OUTPUT`（真实会话 16 轮、真实轮 0、结论 fail）。也就是说「P1–P4 判据」原本只适用于本项目原型的 LLM 执行链账本，不能原样搬到宿主对话流；L0 内核必须显式区分 `execution-ledger` 与 `conversation-stream` 两个判据域。
+
+| 管线 | 数据源 | 运行条件 | 归属 |
+|---|---|---|---|
+| A：离线工具 | 调用方传入 `*_json` 字符串 | 无后端，但要人工倒数据 | `workbuddy-mcp/`、`dsh-plugin/` |
+| B：在线 3D | WorkBuddy 会话 jsonl → 8770 HTTP → 浏览器 | 8770 + 看门狗 + 8083 模型槽 | `prototype/backend/`、`index.html` |
+
+### 2.3 输出价值断链：有报告、无因果、且有形态冲突
+
+- `session_report` 产出 Markdown/Mermaid 后即结束：不回写宿主任务状态、不触发宿主界面变化、不产生「用户行动 → 可见因果变化」。而项目自己的 v0.9.58/v0.9.59 反复验证过：**用户能否看到自己行动产生因果变化，是「用起来了」的必要条件**。
+- `substantive-progress-audit/SKILL.md` 的「必须 `present_files` 弹 3D」与用户 2026-11-30 定稿的**独立常驻窗口**方案冲突；每轮重弹正是用户明确否定的「临时补丁」。
+- 证据语义天花板：审计结论 `pass (fail 0 / warn 0)` 只证明「信息在账本里、形式合规」，不能证明用户感到进展；ICE 侧「tail=6 掉出」也只是账本序列位置推算，ICE 设计文档已明确标注「掉出视野 = 模型真忘了 ❌ 不成立」。
+
+### 2.4 ICE 体系断链：平行实现 + 硬路径耦合 + 协议代差
+
+1. **不消费工具，只借一个文件**：`ice/cockpit_bridge.py::load_core()` 用 `importlib.util.spec_from_file_location` 从 `config.cockpit.home`（默认 `../agent-3d-cockpit-research`）动态加载 `thinking_map_core.py`，并记录 sha256。没有包版本、没有依赖声明——研究仓库一移动或核心签名一变，ICE 的 `cockpit_report` 直接报 `CockpitError`。
+2. **多份判据并行演进**：`workbuddy-mcp/thinking_map_core.py`（Python）、`dsh-plugin/lib/core.js`（JS，靠一致性测试对齐）、`ice/progress.py`（独立的 P1/P2/P3 + 8 条 ICE 特有规则）三处各自维护「什么算真进展」。前两者有 5/5 逐字段一致性锁，ICE 那份**不在锁内**，语义漂移只是时间问题。
+3. **3D 协议代差**：`ice/cockpit_bridge.py::task_runs()` 生成 `agent-3d-cockpit/runs@1` 快照包，走 `?task_id=...&runs=<urlencoded>` 旧回放路径；而 3D 前端的一等公民已是 `?stream=auto&map=1`（真实对话流 + 决策骨架）与独立 `--app` 窗口。ICE 控制台另造 `ice:live-runs` postMessage 投影（`cockpit_console.py:656`），等于为同一个概念写了第三套编码器。
+4. **运行时面过重**：走通 ICE 的 3D 主视图需要 `uvicorn 8770` + 看门狗 + `8083` 本地模型 + `pi-coding-agent` 全局 npm 包 + `8790` 控制台 + `--approve` 信任本地 `.pi`。对「只读账本报告」而言，这与「太重没人用」的既有结论正面冲突。
+5. **注册表不一致**：`ice/mcp.py` 实际暴露 10 个工具（含 `ice_progress`），README 写 9 个；且 ICE MCP 本身未注册进 WorkBuddy / Codex / Claude Code 任何一个宿主，`python -m ice mcp` 需要手工启用。
+
+---
+
+## 3. 为什么前几轮修复没生效
+
+| 轮次 | 做了什么 | 解决了哪一层 | 为什么仍「用不起来」 |
+|---|---|---|---|
+| v0.9.57–59 | 3D 账本回放 → live 联动 → 真实会话流 | 第 3 层（可见性） | 主载体未激活、无自动取数契约 |
+| v0.9.60–61 | 独立常驻窗口 + 思考地图 | 第 3 层（增益） | 仍强依赖 8770 + WorkBuddy jsonl，其他宿主不适用 |
+| 2026-11-30 | 抽 DSH 插件 + WorkBuddy MCP | 第 2 层（雏形） | 没安装/没启用；且沿用 `*_json` 手工入参 |
+| 2026-12-02 | 移植判据进 ICE | ICE 自研 | 复制而非复用，产生第三份判据 |
+
+**规律**：一直在「入口与呈现」上加码，没有动「激活 + 输入契约 + 单一内核」。
+
+---
+
+## 4. 解决思路：确定性内核 + 宿主适配器 + 按需可视化
+
+### 4.1 三条不可回退的设计原则
+
+1. **单一真相源**：P1–P4 判据、tail=6 视野、决策骨架只有一份规范与一套黄金样例；JS / Python / ICE 都是它的发行形态。
+2. **零倒数据**：工具默认从宿主自身事件源只读取数；`*_json` 降级为可选覆盖参数，绝不作必填。
+3. **按需可视化**：默认输出是宿主界面内的一段「决策骨架」文本/卡片；3D 只在用户主动打开常驻窗口或 ICE 控制台时作为回放载体，不作为技能硬性交付。
+
+### 4.2 目标架构
+
+```
+                ┌────────────────────────────────────────────┐
+                │  L0  progress-core（纯函数 · 版本化 · 零依赖）│
+                │  事件/trace schema · P1–P4 判据 · tail=6     │
+                │  决策骨架 · 黄金样例一致性测试                │
+                └──────┬───────────┬───────────┬─────────────┘
+                       │           │           │
+        ┌──────────────▼──┐ ┌──────▼──────┐ ┌──▼──────────────┐
+        │ L1 WorkBuddy    │ │ L1 DSH      │ │ L1 ICE / Codex  │
+        │ 适配器：jsonl   │ │ 适配器：    │ │ 适配器：Store /  │
+        │ session_report │ │ session dir │ │ rollout jsonl   │
+        │ _auto()         │ │             │ │                 │
+        └────────┬────────┘ └──────┬──────┘ └───────┬─────────┘
+                 │                 │                │
+                 └────────┬────────┴────────────────┘
+                          ▼
+        ┌─────────────────────────────────────────────────────┐
+        │ L2  宿主内统一输出：progress-report@1（决策骨架）      │
+        │   · 默认：宿主界面内 Markdown/卡片，无弹窗             │
+        │   · 可选：常驻 3D 窗口 / ICE 控制台（同一份载荷回放）  │
+        └─────────────────────────────────────────────────────┘
+```
+
+### 4.3 各宿主的具体接法
+
+| 宿主 | 适配器读什么 | 工具/入口 | 需要改什么 |
+|---|---|---|---|
+| WorkBuddy | `~/.workbuddy/projects/<slug>/<sessionId>.jsonl`（复用 `session_stream.py` / `thought_map.py`，已是真源） | `session_report_auto(session_id="auto")`，`runs_json` 改可选 | `~/.workbuddy/mcp.json` 的 `thinking-map.disabled=false`；`SKILL.md` 删除「必须弹 3D」硬约束，与独立常驻窗口对齐 |
+| DSH | DSH 会话目录/日志（`defineTool` 工厂已就绪） | `session_report` 增加自动会话路径 | 执行 `dsh plugin --profile web add ./dsh-plugin`，重启 profile 验证宿主加载；补 `evidence.install` |
+| Claude Code / Codex | 各自 transcript / rollout jsonl | 同一 stdio MCP server | 仓库提供 `.mcp.json` 与 `[mcp_servers.thinking-map]` 注册片段；解析失败显式报「需传 session_path」，不编造 |
+| ICE | `ice.store.Store` + `TaskCard` + `ReadOnlyLedger`（已具备） | `ice/mcp.py` 补 `ice_progress_report`（完整报告，区别于摘要 `ice_progress`） | `cockpit_bridge.load_core()` 改为 import 版本化 `thinking-map-core`；`ice/progress.py` 的 8 条 ICE 规则声明为 `profile="ice"` 扩展并纳入一致性测试；`task_runs()` 改发 `progress-report@1`，废弃第三套 runs 编码器 |
+
+### 4.4 内核收敛的关键动作
+
+- 把 `thinking_map_core.py` 与 `dsh-plugin/lib/core.js` 抽成带版本的 `thinking-map-core`（Python 包 + npm 包，共享 `contracts/progress-report@1.schema.json` 与 golden fixtures）。
+- 扩展现有 `test_report_consistency.py`（当前 Node↔Python 5/5）到 **ICE 用例**：同一份账本喂给三端，断言审计 code、视野 seq、决策骨架逐字段相等。ICE 特有规则单独跑，不得覆盖通用判据。
+- 删除 `load_core()` 的 `spec_from_file_location` 相对路径 hack；`ICE_COCKPIT_HOME` 保留为开发覆盖项而非生产依赖。
+
+### 4.5 可视化协议收敛
+
+定义一份只读载荷 `progress-report@1`（含 `audit` / `horizon` / `decisions` / `unselected_paths` / `evidence` / `provenance`），三处消费方共用：
+- 常驻独立窗口（`?stream=auto&map=1`）：由后端从同一内核投影；
+- ICE 控制台 iframe：由 `cockpit_bridge` 从 ICE 账本投影，不再维护独立 `ice:live-runs` 编码器；
+- 宿主内默认输出：直接渲染同一载荷的决策骨架摘要。
+
+---
+
+## 5. 分阶段路线与验收判据
+
+| 阶段 | 动作 | 验收（可复现） | 证据层 |
+|---|---|---|---|
+| **P0 激活修复** | `thinking-map.disabled=false`；装 DSH 插件；修订 `SKILL.md` 去掉「必须弹 3D」与 `runs_json` 必填假设；补 Codex/Claude 注册片段 | ToolSearch 可见 `session_report_auto`；DSH 工具列表含 `session_report`；`dsh plugin list` 见 `@xidong-ai/dsh-thinking-map` | 机制✅ |
+| **P1 内核收敛** | `thinking-map-core` 版本化发行；ICE 改 import；ICE 特有规则列为扩展并纳入 golden fixtures | `test_report_consistency` 从 5/5 扩到三端全绿；ICE 移走/改名研究仓后 `cockpit_report` 仍可用 | 机制✅ |
+| **P2 自动取数** | 四宿主适配器；`session_report_auto` 零参数跑通真实会话；ICE MCP 补 `ice_progress_report` | WorkBuddy 当前会话、ICE `state/ice.db`、DSH 会话、Codex rollout 各出一份非编造报告；无 `*_json` 必填项 | 机制✅ |
+| **P3 协议收敛** | `progress-report@1` 统一三处可视化消费；ICE 控制台与常驻窗口读同一协议 | 同一账本下，报告摘要、常驻窗口、ICE 控制台的决策数与掉出数一致 | 机制✅ |
+| **P4 真人验证** | 用上述真正被激活的工具跑 M2 A/B + RQ5 H4.1 | 真人数据进来后才允许讨论 H1–H4 是否成立 | 假设⬜【真人】 |
+
+**纪律**：P0–P3 全绿仍只升级「装置层」，不得据此宣布「用户感到进展」或 M3 完成；ICE 当前 30+ 未提交文件处于并发修改，落地时只新增文件/工具注册，避免触碰 `ice/cli.py` 等高冲突面。
+
+---
+
+## 6. 风险与边界
+
+- **不能把「启用 MCP」当成终点**：P0 只解决可见性；若 P2 未做，用户仍会被要求倒 JSON，结果仍是「用不起来」。
+- **不能把 3D 抬回硬性交付**：与 2026-11-30「太重没人用」和独立常驻窗口定稿冲突。
+- **自动取数只读**：适配器绝不动宿主会话/账本、不新增完成信号；解析失败显式报错，不猜、不补造。
+- **ICE 语义限制如实标注**：`tail=6` 在 ICE 是序列位置推算而非模型真实遗忘；`task_runs()` 输出是 TaskCard 投影而非模型原文。
+- **证据分层**：本文所有「现状」均为静态/运行时实测；假设层维持【真人】待验。
+
+---
+
+## 7. 相关文件索引
+
+- 本项目：`workbuddy-mcp/thinking_map_mcp_server.py`、`workbuddy-mcp/thinking_map_core.py`、`workbuddy-mcp/test_report_consistency.py`、`dsh-plugin/lib/tools.js`、`prototype/backend/session_stream.py`、`prototype/backend/thought_map.py`、`prototype/backend/server.py`、`prototype/index.html`、`README.md`、`~/.workbuddy/skills/substantive-progress-audit/SKILL.md`
+- ICE：`ice/progress.py`、`ice/progress_cli.py`、`ice/mcp.py`、`ice/cockpit_bridge.py`、`ice/cockpit_console.py`、`config/ice.json`、`docs/ICE_进展真实性审计集成设计.md`、`README.md`
+
+---
+
+## 8. P0 激活修复执行记录（2026-12-29）
+
+已落地并验证（装置层 ✅）：
+
+| 项 | 变更 | 验证 |
+|---|---|---|
+| WorkBuddy MCP | `~/.workbuddy/mcp.json` → `thinking-map.disabled = false`（旧 `agent-3d-cockpit` 保持 disabled，重依赖已判反证） | JSON 合法；新工具需刷新连接器后在当前会话可见 |
+| 零入参自动取数 | 新增 `workbuddy-mcp/conversation_adapter.py` + `session_report_auto` 工具；只读 `prototype/backend/thought_map.py` 与 `session_stream.py`（纯 stdlib，零 8770 依赖）；按 `conversation-stream` 判据域诚实统计 P1 工具硬证据 | `test_session_report_auto.py` 3/3；`test_stdio_smoke.py` 1/1；其余 4 个单测全绿；无 `UNKNOWN_SOURCE`/`P2_MISSING_OUTPUT` 误报 |
+| 技能校正 | 用户级与仓库级 `substantive-progress-audit/SKILL.md` 同步改写：默认宿主内决策骨架、去掉「必须弹 3D」与 `runs_json` 必填假设、记录两判据域 | 两份 md5 一致 `5a54b20b546f9d9e4a8c26878d4f8f07` |
+| Claude Code / Codex | 新增项目级 `.mcp.json`；`~/.codex/config.toml` 追加 `[mcp_servers.thinking-map]` | `tomllib` 解析通过 |
+
+**未代做（需用户操作，原因已查证）**：DSH 活跃 profile 是 `~/.dsh/profiles/desktop`，其官方安装入口为 `DSH_HOME=C:/Users/smith/.dsh "D:/tools/Programs/DSH NEXT/DSH NEXT.exe" --expose-internals "D:/tools/Programs/DSH NEXT/resources/app.asar/lib/plugin-cli.js" desktop add ./dsh-plugin`，装完需重启 DSH profile 才能验证宿主加载。因当前 DSH 正在运行且挂载着用户任务，未擅自改动活跃 profile。
+
+**证据边界**：P0 只打通「激活 + WorkBuddy 零入参取数」，H1–H4 / P4 仍【真人】待验；P1 见第 9 节。
+
+---
+
+## 9. P1 内核收敛与 ICE 解耦执行记录（2026-12-29）
+
+把「三份判据并行演进」收敛成**一份真相源 + 声明式 profile 差异**，不再复制整套审计逻辑，也不把外部实现绑定死在单个文件路径上。
+
+| 项 | 变更 | 验证 |
+|---|---|---|
+| 版本化契约 | `workbuddy-mcp/thinking_map_core.py` 与 `dsh-plugin/lib/core.js` 增 `CONTRACT='progress-core@1'`、`CORE_VERSION='1.0.0'`；纯常量，不动判据 | `test_progress_core_contract.py` 三端版本一致；原 `test_consistency.py` 5/5、`test_report_consistency.py` 5/5 全绿 |
+| 单一真相源门面 | 新增 `progress_core/__init__.py` + `progress_core/profiles.py`：共有判据 re-export 单一真相源；声明三个判据域 `execution-ledger` / `conversation-stream` / `ice`。ICE 差异精确登记为 **5 条规则覆盖 + 8 条特有扩展 + 1 条共有复用**（`INTERRUPTED_CLAIMED_DONE` 从 base findings 按轮次取证），另含 `is_real_turn`（额外要求 ack）与 `digest_horizon`（附 ICE note）的 profile 变体 | `test_progress_core_contract.py` 8/8；ICE profile 与 `ice/progress.py::audit_progress`、`digest_horizon` 在覆盖全部 13 条规则的 19 轮 fixture 上 **逐字段、逐条顺序、逐字文案完全相等** |
+| ICE 桥接解耦 | `ice/cockpit_bridge.py::load_core` 优先按版本契约加载 `progress_core/__init__.py` 并校验 `CONTRACT`/`CORE_VERSION`，旧单文件 `thinking_map_core.py` 仅兼容回退；`tests/test_pi_client.py` 同步放宽路径断言 | `python -m ice.cockpit_bridge report --project ice --limit 5` 实跑返回 `progress_core/__init__.py`；`tests/test_progress.py` 29/29 全绿；`test_pi_client.py` 桥接相关用例全绿 |
+| 三端一致性锁 | 新增 `workbuddy-mcp/test_progress_core_contract.py`（8 用例），与既有 Node↔Python `test_consistency.py`、`test_report_consistency.py` 共同锁住三端 | 本仓库 MCP 7 个测试文件全绿 + DSH Node 15/15 全绿 |
+
+**刻意未触碰**：ICE 工作树有 30+ 文件处于并发未提交状态，`ice/progress.py` / `ice/cockpit_console.py` / `tests/test_progress.py` 均在改动列表中。因此本阶段不改 `ice/progress.py` 的实现，只以声明式 profile 锁死其行为并让桥接改依赖契约；待 ICE 工作树稳定后，可把 `ice/progress.py::audit_progress` 直接替换为 `progress_core.audit_progress(trace, profile="ice")`（已有逐字段等价测试作安全网）。
+
+**已知并发既有失败（与本次改动无关）**：`ICE/tests/test_pi_client.py::test_console_default_view_is_3d_not_a_slash_command` 失败，原因是并发工作树中的 `ice/cockpit_console.py` 相对 HEAD 有 +258/-1 行改动；本阶段未碰该文件，用 HEAD 基线差异核对确认。
+
+**证据边界**：P1 全部为装置层（判据契约、加载路径、一致性锁）✅，不动宿主激活状态、不改变 H1–H4 / P4【真人】待验结论。P2（ICE/DSH 零入参自动取数）、P3（`runs@1` → `progress-report@1` 协议收敛）尚未做。
+
+---
+
+## 10. P2 零入参自动取数执行记录（2026-12-29）
+
+目标：消除「宿主没有把自身账本交给工具的通道 → 用户被迫倒 JSON」这一输入契约断链，覆盖 WorkBuddy / DSH / ICE 三个本地宿主。
+
+| 宿主 | 落地 | 实跑证据（真实本地数据） |
+|---|---|---|
+| WorkBuddy（P0 已完成） | MCP `session_report_auto()` 零入参，只读当前会话 jsonl | `build_auto_report()` → 5 意图轮 / 12 工具成功 / 2 决策 |
+| ICE | `ice_progress` 本身已是零必填参数，真正缺口是**从未注册到任何宿主**；现已注册到 `~/.workbuddy/mcp.json`、仓库 `.mcp.json`、`~/.codex/config.toml`（显式 `--config D:/code/ai/ICE/config/ice.json` + `PYTHONPATH`，不依赖 cwd） | stdio JSON-RPC 冒烟：9 工具、`ice_progress {}` 返回真实账本 `verdict=pass`、视野内 `[94,95,96,97,99,100]`；`tests/test_mcp.py` + `test_progress.py` 36/36 |
+| DSH | 新增 `dsh-plugin/lib/auto_adapter.js`（纯 Node 标准库）+ 第 5 个工具 `session_report_auto`（零必填参数）；用 DSH 自带 Node 24 的原生 `node:zlib.zstdDecompressSync` 直接解压 `session.v*.jsonl.zstd`，确定性投影 `user/message` / `tool/call` / `tool/result` / `assistant/message`，过滤 `<system-reminder>` 与后台通知；插件升 0.3.0，中英文 README 同步 | 真实会话 `session-87ede9d3…/session.v4.jsonl.zstd`：4 真实意图轮 + 10 条系统注入过滤 / 194 工具调用（192✓ 2✗）/ 96 结论；DSH Node 24 与 Node 22 均 22/22 单测通过 |
+
+**DSH 关键工程发现（不可回退）**
+- DSH 会话以 `session.v4.jsonl.zstd` 存放；DSH NEXT 自带 Node 24.22.3 支持 `zlib.zstdDecompressSync`，因此零第三方依赖即可自动读真实会话。
+- Node 22.23.4 的同名 API 只解出多帧 zstd 的第一帧（1 条 session 头），静默返回 0 工具证据。适配器显式检测「zstd 文件 >4KB 却无任何 tool/call 或 assistant/message」并**诚实降级报错**，绝不把截断数据当空会话报告；测试双 Node 版本均通过。
+- DSH 把 `<system-reminder>` 和 `Background subagent` 通知也写进 `user/message`，必须过滤后才是真实用户意图；source 原样标 user/tool/assistant，不冒充 llm，也无候选树时不编造决策/未选之路。
+
+**未代做（需用户操作）**：DSH 活跃 profile 是 `~/.dsh/profiles/desktop`，`session_report_auto` 要等用户按 P0 记录的官方 CLI 把 0.3.0 插件装进 `desktop` profile 并重启后才能在该宿主内调用；三宿主 MCP 均需刷新连接器/重开会话才可见新注册。
+
+**证据边界**：P2 全绿仍是装置层 ✅（数据自动取到、投影算对、不倒数据不编造），H1–H4 / P4 保持【真人】待验；P3（`runs@1` → `progress-report@1` 协议收敛）未做。

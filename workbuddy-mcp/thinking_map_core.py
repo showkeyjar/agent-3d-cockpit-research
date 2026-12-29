@@ -19,6 +19,11 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
+# 版本化契约：progress-core@1 的单一真相源（Node 侧对应 dsh-plugin/lib/core.js 的同名常量）。
+# 新增/修改判据必须同步升 CORE_VERSION 并通过跨语言一致性锁；不得复制本文件。
+CONTRACT = "progress-core@1"
+CORE_VERSION = "1.0.0"
+
 TAIL = 6
 
 _RE_NEWLINES = re.compile(r"[\r\n]+")
