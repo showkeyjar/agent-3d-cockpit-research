@@ -321,3 +321,18 @@
 | 独立端口 E2E | `verify-isolated --port 8797` 启动独立控制台验证 HTML 协议，绝不碰 8790，finally 必清子进程；**发现 `/api/health` 在 Pi RPC 未就绪时阻塞超时而 `/` 已 200**，故以静态页面为就绪判据并如实记录 health | 实跑 `ready=true, has_cockpit=true, has_legacy_compat=true, has_unified_protocol=false`（补丁未应用基线）；`--port 8790` 被硬拒绝 |
 
 **证据边界**：P0–P7 全部装置层 ✅。DSH `desktop` 插件装载、ICE 控制台并发工作树合并、8790 启动仍需用户/ICE 侧执行；**真人 M2 A/B + RQ5 H4.1 未采，H1–H4 全部【真人】待验，M3 未完成**。
+
+---
+
+## 16. P8 控制台补丁沙箱端到端验证与装置层封存（2026-12-29）
+
+> P8 定义：P7 补丁此前只过字符串单测，无法证明在真实 ICE 控制台上生效。P8 用临时隔离副本 + 独立端口 + 真实无头浏览器验证整条因果链，并一键封存 P0–P8 装置层证据。操作规程见 [P8-SANDBOX-E2E.md](P8-SANDBOX-E2E.md)。
+
+| 项 | 变更 | 验证 |
+|---|---|---|
+| 沙箱 E2E 与封存 | 新增 `tools/p8_sandbox_e2e.py`（`p8-sandbox-e2e@1`）+ `tools/p8_iframe_probe.js`：`build_sandbox` 只复制 `ice/*.py` 与 `config/ice.json` 到临时目录并应用 P7 补丁；独立端口启动、`finally` 必清子进程，硬拒绝 8790；浏览器只读 spy 验证 iframe URL、`/api/progress-report/auto` 请求与 `ice:progress-report` 载荷；`seal` 一键封存 JSON+MD，严格分离装置层/真人层 | `test_p8_sandbox_e2e.py` 5/5 + `--selfcheck` 8/8；实跑 6/6 全绿，载荷 `progress-report@1 / conversation-stream / progress-core@1`，0 页面异常，旧协议保留 |
+| 真实 E2E 暴露并修正 P7 锚点 | 真实 HTML 有 3 处相同的 iframe src 锚点；P7 `replace(..., 1)` 只改了 `refreshHealth` 分支并把 load 监听塞进条件分支，`openCockpit` 仍加载 `/?t=`。修正为全文替换所有重载分支、顶层一次性注册 load 监听、`openCockpit` 内精确调用，回滚逐字还原 | 修正前 `iframe_report_param=false, unified_postmessage=false`；修正后全绿；`test_p8_sandbox_e2e.py::test_real_html_multi_anchor_patch_and_exact_revert` 锁死 |
+| 8770 回环 CORS 放行 | P7 从 8790/独立端口跨域 fetch 8770 被 `CORSMiddleware` 默认白名单（仅 8770/8899）拦截且被 `.catch(()=>{})` 静默吞掉；仅对回环主机开放 `allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"`，`COCKPIT_CORS_ORIGINS` 仍可显式收紧 | 同步 LIVE 并重启 uvicorn；`curl -H "Origin: http://127.0.0.1:<任意端口>"` 返回 `access-control-allow-origin`；3D report UI 13/13 |
+| 顺带修正 P6 同步判据 | `repo_live_sync` 的 LIVE 路径映射（`index.html` 在根目录、`server.py` 在 `backend/`、`thinking_map_core.py` 在 `workbuddy-mcp/`）导致假 warn | `test_p6_acceptance.py` 10/10；实跑 warn 恢复为真实 3 项 |
+
+**证据边界**：P0–P8 全部装置层 ✅。P8 证明「P7 补丁在真实浏览器 + 真实 8770 报告下端到端可用」，不等于补丁已装进用户 ICE 工作树；DSH `desktop` 装载、ICE 控制台并发工作树合并、8790 启动仍需用户/ICE 侧执行；**真人 M2 A/B + RQ5 H4.1 未采，H1–H4 全部【真人】待验，M3 未完成**。

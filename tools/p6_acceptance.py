@@ -143,10 +143,12 @@ def check_contract_layer(root: Path, live_dir: Path | None = None) -> list[dict[
         ))
 
     if live_dir is not None:
-        pairs = [("index.html", "prototype/index.html"), ("server.py", "prototype/backend/server.py"),
-                 ("thinking_map_core.py", "workbuddy-mcp/thinking_map_core.py")]
-        bad = [name for name, rel in pairs
-               if _md5(root / rel) != _md5(live_dir / rel)]
+        pairs = [("index.html", "prototype/index.html", "index.html"),
+                 ("backend/server.py", "prototype/backend/server.py", "server.py"),
+                 ("workbuddy-mcp/thinking_map_core.py", "workbuddy-mcp/thinking_map_core.py",
+                  "thinking_map_core.py")]
+        bad = [label for live_rel, rel, label in pairs
+               if _md5(root / rel) != _md5(live_dir / live_rel)]
         out.append(_item(
             "L0_CONTRACT", "repo_live_sync", "repo ↔ LIVE 核心文件一致",
             "ok" if not bad else "warn",

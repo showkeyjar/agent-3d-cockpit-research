@@ -75,6 +75,9 @@ _CORS_ORIGINS = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_CORS_ORIGINS,
+    # P8：本机回环来源（ICE 控制台 8790、P8 独立端口沙箱）只读消费统一报告；
+    # 仅放行 localhost/127.0.0.1 的任意端口，不向非回环主机开放。
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )

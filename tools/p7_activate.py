@@ -49,7 +49,9 @@ MARK_BEGIN = "// P6 · 统一协议闭合：只转发 8770 已产出的 progress
 MARK_END = "// P6 · 统一协议闭合结束"
 URL_OLD = '$("cockpit").src = BACKEND + "/?t=" + Date.now();'
 URL_NEW = '$("cockpit").src = BACKEND + "/?report=1&tail=6&tools=2&t=" + Date.now();'
-LOAD_HOOK = '$("cockpit").addEventListener("load", pushProgressReport, {once: true});'
+# P8 修正：真实 HTML 中 URL_OLD 出现在 refreshHealth/startBackend/openCockpit 三处，
+# load 监听必须在顶层一次性注册（不能塞进某个条件分支），所有 iframe src 分支都要带 report=1。
+LOAD_HOOK = '$("cockpit").addEventListener("load", pushProgressReport);'
 CALL_HOOK = "  pushProgressReport();\n  if (taskId) {"
 HELPER = "\n".join([
     MARK_BEGIN,
@@ -65,6 +67,7 @@ HELPER = "\n".join([
     "    }).catch(() => {});",
     "}",
     MARK_END,
+    LOAD_HOOK,
     "",
 ])
 
@@ -102,7 +105,10 @@ def ice_console_patch(text: str) -> tuple[str, dict[str, Any]]:
         raise ActivationError("找不到 pushLiveRuns 锚点，拒绝盲改")
     if "function openCockpit(taskId) {" not in text:
         raise ActivationError("找不到 openCockpit 函数，拒绝盲改")
-    out = text.replace(URL_OLD, URL_NEW + "\n  " + LOAD_HOOK, 1)
+    # 全部 iframe 重载分支（恢复连接/启动后端/openCockpit）都须带 report=1，
+    # 否则某条恢复路径会把统一报告参数冲掉；P8 沙箱 E2E 锁死此行为。
+    url_count = text.count(URL_OLD)
+    out = text.replace(URL_OLD, URL_NEW)
     # CALL_HOOK 必须落在 openCockpit 函数体内，绝不做全文首次替换以免污染别处
     fn_start = out.find("function openCockpit(taskId) {")
     if fn_start < 0:
@@ -115,7 +121,8 @@ def ice_console_patch(text: str) -> tuple[str, dict[str, Any]]:
         body = body.replace("  if (taskId) {", CALL_HOOK.rstrip("\n"), 1)
         out = out[:fn_start] + body + out[fn_end:]
     out = out.replace(anchor, HELPER + anchor, 1)
-    return out, {"applied": True, "already": False, "markers": [MARK_BEGIN, URL_NEW, LOAD_HOOK, "pushProgressReport();"]}
+    return out, {"applied": True, "already": False, "url_replacements": url_count,
+                 "markers": [MARK_BEGIN, URL_NEW, LOAD_HOOK, "pushProgressReport();"]}
 
 
 def revert_ice_console_patch(text: str) -> tuple[str, dict[str, Any]]:
@@ -124,12 +131,14 @@ def revert_ice_console_patch(text: str) -> tuple[str, dict[str, Any]]:
     start = text.find(MARK_BEGIN)
     end = text.find(MARK_END)
     if start >= 0 and end > start:
-        text = text[:start] + text[end + len(MARK_END):].lstrip("\r\n")
+        tail = text[end + len(MARK_END):].lstrip("\r\n")
+        first_nl = tail.find("\n")
+        if first_nl >= 0 and tail[:first_nl].strip() == LOAD_HOOK:
+            tail = tail[first_nl + 1:]
+        text = text[:start] + tail
         changed = True
     if URL_NEW in text:
-        text = text.replace(URL_NEW + "\n  " + LOAD_HOOK, URL_OLD, 1)
-        text = text.replace(URL_NEW, URL_OLD, 1)
-        text = text.replace("  " + LOAD_HOOK + "\n", "", 1)
+        text = text.replace(URL_NEW, URL_OLD)
         changed = True
     if CALL_HOOK in text:
         text = text.replace(CALL_HOOK, "  if (taskId) {", 1)

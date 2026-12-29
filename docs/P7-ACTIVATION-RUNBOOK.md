@@ -41,6 +41,8 @@ ICE 文档明确要求「E2E 不得连接用户可能正在使用的 8790 实例
 
 应用增量后重跑同一命令，`has_unified_protocol` 与 `has_report_param` 应变为 `true`；这不是假设转正，只是协议接通的装置证据。
 
+> **P8 补充（2026-12-29）**：真实控制台 HTML 存在 3 处相同的 iframe src 锚点，P7 初版 `replace(...,1)` 与条件分支内的 load 监听在真实页面上不生效，且 8770 CORS 白名单不含 8790；两处已由 P8 沙箱 E2E 抓到并修正（见 [P8-SANDBOX-E2E.md](P8-SANDBOX-E2E.md)），建议直接以 P8 修正后的 `p7_activate.py` 生成 `--emit` 增量。
+
 ## 4. 仍需用户执行的三项（脚本只给命令）
 
 1. **DSH 活跃 `desktop` profile 装载插件 0.3.0**：执行 `dsh-install-cmd` 输出的 `DSH_HOME=... "DSH NEXT.exe" --expose-internals ".../app.asar/lib/plugin-cli.js" desktop add ./dsh-plugin`，完成后重启 DSH profile；再跑 `p6_acceptance.py --strict` 复查。
