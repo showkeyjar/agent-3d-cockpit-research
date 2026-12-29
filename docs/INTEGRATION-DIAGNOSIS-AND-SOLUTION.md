@@ -291,3 +291,19 @@
 | M3 回填草稿 | 生成 `p5-result.json` + `p5-result.md`，逐行对照 `M3-ACCEPTANCE.md` §1；**只输出「实测草稿·须人工复核」，不自动转正任何假设**；无数据时全部「待填【真人】」 | `test_p5_analysis.py` 9/9；M2/RQ5 既有 UI 回归 31/31、17/17 与 P4 8/8、17/17 全绿 |
 
 **证据边界**：P0–P5 全部装置层完成 ✅（判据契约、零入参取数、统一协议、真人绑定、统计回填链路均已就位）。**真人 M2 A/B + RQ5 H4.1 数据仍未采集，H1–H4 全部【真人】待验；M3 尺子已交付、数据待填，不得宣布完成。**
+
+---
+
+## 14. P6 全宿主端到端验收闸门与 ICE 控制台协议入口（2026-12-29）
+
+> P6 定义：续 P5「统计回填」之后，补齐**一键只读体检「到底能不能用起来、断在哪一环、怎么修」**，并为 P3 遗留的 ICE 控制台协议边界提供不碰并发工作树的干净落地入口。操作规程见 [P6-ACCEPTANCE-GATE.md](P6-ACCEPTANCE-GATE.md)。
+
+| 项 | 变更 | 验证 |
+|---|---|---|
+| 全链路验收闸门 | 新增 `tools/p6_acceptance.py`（契约 `p6-acceptance-gate@1`）：L0 契约 / L1 宿主激活 / L2 服务协议 / L3 真人数据四层只读体检，逐项给事实证据与可执行修复指令；`--strict` 供 CI 门禁、`--out-dir` 输出 JSON+MD；分层汇总保证装置层与真人层绝不混算 | 本仓 `test_p6_acceptance.py` 7/7 + `selfcheck` 10/10；实跑 `15 ok · 3 warn · 0 missing · 1 pending_human` → 装置层闸门 `partial` |
+| ICE 统一协议入口 | ICE 仓新增纯文件 `ice/cockpit_report.py` + `tests/test_cockpit_report.py`：`iframe_url()`（仅本机后端、带 `?report=1`）、`validate_report()` / `postmessage()`（与 `cockpit_bridge.progress_report_postmessage` 同构）、`console_status()`、`console_patch_snippet()`；不碰并发的 `cockpit_console.py` | `pytest tests/test_cockpit_report.py` 10/10，`--selfcheck` 11/11（真实 ICE 账本可用） |
+| 实跑体检结论 | 三宿主 MCP 注册齐备、ICE 配置指向 8770、8770 `/api/progress-report/auto` 产出真实 `progress-report@1`（decisions=4 / dropped=3）、3D 前端与 ICE 桥接处理器就位；3 个 `warn`：DSH 活跃 `desktop` profile 未装 0.3.0、ICE 控制台仍走兼容 `ice:live-runs`、8790 未运行 | 证据落盘 `.workbuddy/p6-out/p6-result.json` / `.md`；修复命令见 `P6-ACCEPTANCE-GATE.md` §3–§4 |
+
+**ICE 既有失败归因（不混淆）**：`tests/test_pi_client.py::test_console_default_view_is_3d_not_a_slash_command` 失败源于并发工作树把 iframe 由默认加载改为按需加载（删了 `src="http://127.0.0.1:8770/"`），与 P0–P6 改动无关；应由 ICE 侧更新断言，勿回滚按需加载凑绿。
+
+**证据边界**：P0–P6 全部装置层 ✅ —— 从激活到全链路体检闸门均已就位，但当前仍有 3 项需用户/ICE 侧操作（`warn`），且**真人 M2 A/B + RQ5 H4.1 数据仍未采集，H1.1 / H1.2 / H2.1 / H2.2 / H3.1 / H4.1 全部【真人】待验，M3 不得宣布完成**。
