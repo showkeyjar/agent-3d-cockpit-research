@@ -72,7 +72,7 @@
 | 指纹环 B2 单变量对照入口（`?mode=no-fingerprint`） | ✅ 已交付（v0.9.43，`test_no_fingerprint.js` 8/8 + 采集工具 f1–f3/fp_noticed 字段）；真人 B−B2 实测仍待 | 开发已完成；【真人】B−B2 f 题对照由实验员（手动覆盖组，非 deception） |
 | attention 信号编码进 3D | ❌ 已否决（`docs/PROBE-ATTENTION.md`：距离直方图/熵/PR/max 四类聚合量异 prompt 相关均 ≥0.985，无区分力） | 开发已判定不编码，勿再启动该路线 |
 | P0 结果可用性真人量表 | ⬜ 待采集 | 采集工具已备 P0 三问（见 M-EXPERIMENT §7），待真人填 |
-| 本清单回填（把【真人】待验改成实测） | ⬜ 待 M2 数据 | 实验员 + 开发 |
+| 本清单回填（把【真人】待验改成实测） | ⬜ 待 M2 数据；`tools/p5_analysis.py --dir <归集目录>` 已备一键统计与回填草稿（P5 装置层 ✅，不自动转正假设） | 实验员 + 开发 |
 
 ---
 

@@ -108,3 +108,5 @@ NODE_PATH="..." node tools/test_rq5_instrument.js
 结果：selfcheck 真实会话只读快照通过（决策 4 / 未选之路 11 / 视野内 6 / 掉出 1 / 28 节点，随会话推进而变）；Python 8/8、UI 17/17、M2 31/31、RQ5 17/17；MCP 8 文件全绿、DSH 22/22、3D `test_progress_report_ui.js` 13/13。
 
 **证据边界**：以上全部为【装置层】✅ —— 证明「客观账本可取、摘要可绑定、两侧不混淆、不自动填分」。**真人 M2 A/B + RQ5 H4.1 数据仍未采集，H1–H4 保持【真人】待验，M3 未完成。**
+
+归集一批真人数据后的统计与 M3 回填草稿见 [P5-HUMAN-ANALYSIS.md](P5-HUMAN-ANALYSIS.md)（`tools/p5_analysis.py --dir <归集目录>`）。
