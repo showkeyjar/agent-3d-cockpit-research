@@ -127,6 +127,62 @@ def _run_browser_probe(url: str, live_dir: Path, timeout: float = 60.0) -> dict[
         raise SandboxError("浏览器探针输出非 JSON：" + res.stdout[-600:]) from exc
 
 
+def stop_sandbox(proc: subprocess.Popen[bytes] | subprocess.Popen[str]) -> None:
+    """finally 必调用：终止独立端口控制台子进程并关闭管道。"""
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=4)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=2)
+    if proc.stderr:
+        proc.stderr.close()
+
+
+def start_sandbox(
+    ice_root: Path, tmp: Path, port: int, *, patch: bool = True, settle: float = 15.0,
+) -> tuple[subprocess.Popen[str], dict[str, Any], str, dict[str, Any]]:
+    """启动隔离副本控制台并返回 (proc, sandbox_info, url, ready_info)；调用方负责 stop_sandbox。"""
+    if port == 8790:
+        raise SandboxError("禁止连接/占用用户 8790 实例，须用独立端口")
+    sb = build_sandbox(ice_root, tmp, patch=patch)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = sb["sandbox_root"] + (
+        os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+    )
+    cmd = [
+        sys.executable, "-m", "ice.cockpit_console",
+        "--config", sb["config"],
+        "--no-open", "--no-start-cockpit", "--port", str(port),
+    ]
+    proc = subprocess.Popen(
+        cmd, cwd=sb["sandbox_root"], env=env,
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+    )
+    url = f"http://127.0.0.1:{port}/"
+    try:
+        deadline = time.time() + settle
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                err = (proc.stderr.read() if proc.stderr else "")[-600:]
+                raise SandboxError("沙箱控制台提前退出：" + err)
+            code, html, _ = probe(url, timeout=1.5)
+            if code == 200 and 'id="cockpit"' in html:
+                return proc, sb, url, {
+                    "ready": True,
+                    "html_status": code,
+                    "has_legacy_compat": "ice:live-runs" in html,
+                    "has_unified_protocol": "ice:progress-report" in html,
+                    "has_report_param": "report=1" in html,
+                }
+            time.sleep(0.3)
+        raise SandboxError("沙箱控制台在限定时间内未就绪")
+    except Exception:
+        stop_sandbox(proc)
+        raise
+
+
 def run_e2e(
     ice_root: Path = DEFAULT_ICE,
     live_dir: Path = DEFAULT_LIVE,
@@ -149,45 +205,14 @@ def run_e2e(
         "passed": False,
     }
     with tempfile.TemporaryDirectory(prefix="p8-sandbox-") as td:
-        sb = build_sandbox(ice_root, Path(td), patch=patch)
-        result["sandbox"] = sb
-        env = dict(os.environ)
-        env["PYTHONPATH"] = sb["sandbox_root"] + (
-            os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
-        )
-        cmd = [
-            sys.executable, "-m", "ice.cockpit_console",
-            "--config", sb["config"],
-            "--no-open", "--no-start-cockpit", "--port", str(chosen),
-        ]
-        proc = subprocess.Popen(
-            cmd, cwd=sb["sandbox_root"], env=env,
-            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-        )
         try:
-            url = f"http://127.0.0.1:{chosen}/"
-            deadline = time.time() + settle
-            ready = False
-            while time.time() < deadline:
-                if proc.poll() is not None:
-                    err = (proc.stderr.read() if proc.stderr else "")[-600:]
-                    result["error"] = "沙箱控制台提前退出：" + err
-                    return result
-                code, html, _ = probe(url, timeout=1.5)
-                if code == 200 and 'id="cockpit"' in html:
-                    ready = True
-                    result.update({
-                        "ready": True,
-                        "html_status": code,
-                        "has_legacy_compat": "ice:live-runs" in html,
-                        "has_unified_protocol": "ice:progress-report" in html,
-                        "has_report_param": "report=1" in html,
-                    })
-                    break
-                time.sleep(0.3)
-            if not ready:
-                result["error"] = "沙箱控制台在限定时间内未就绪"
-                return result
+            proc, sb, url, ready = start_sandbox(ice_root, Path(td), chosen, patch=patch, settle=settle)
+        except SandboxError as exc:
+            result["error"] = str(exc)
+            return result
+        result["sandbox"] = sb
+        result.update(ready)
+        try:
             observed = _run_browser_probe(url, live_dir)
             result["browser"] = observed
             msgs = observed.get("messages") or []
@@ -217,15 +242,7 @@ def run_e2e(
             )
             return result
         finally:
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=4)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=2)
-            if proc.stderr:
-                proc.stderr.close()
+            stop_sandbox(proc)
 
 
 def seal(

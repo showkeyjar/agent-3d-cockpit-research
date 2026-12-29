@@ -336,3 +336,16 @@
 | 顺带修正 P6 同步判据 | `repo_live_sync` 的 LIVE 路径映射（`index.html` 在根目录、`server.py` 在 `backend/`、`thinking_map_core.py` 在 `workbuddy-mcp/`）导致假 warn | `test_p6_acceptance.py` 10/10；实跑 warn 恢复为真实 3 项 |
 
 **证据边界**：P0–P8 全部装置层 ✅。P8 证明「P7 补丁在真实浏览器 + 真实 8770 报告下端到端可用」，不等于补丁已装进用户 ICE 工作树；DSH `desktop` 装载、ICE 控制台并发工作树合并、8790 启动仍需用户/ICE 侧执行；**真人 M2 A/B + RQ5 H4.1 未采，H1–H4 全部【真人】待验，M3 未完成**。
+
+---
+
+## 17. P9 消费侧可见性端到端验证（2026-12-29）
+
+> P9 定义：P8 只证到「ICE 控制台发出 `ice:progress-report`」，P9 补齐最后一公里——在 3D iframe 内验证「用户可见的 DOM 呈现」与发出载荷逐字段一致。操作规程见 [P9-CONSUMER-VISIBILITY.md](P9-CONSUMER-VISIBILITY.md)。
+
+| 项 | 变更 | 验证 |
+|---|---|---|
+| 消费侧可见性验证 | 新增 `tools/p9_visibility.py`（`p9-consumer-visibility@1`）+ `tools/p9_visibility_probe.js`；复用 `p8_sandbox_e2e.start_sandbox/stop_sandbox`，12 项检查覆盖父子 `summary` 逐字段一致、`#tmStats`、`#tmBody` 决策卡/已选/未选/视野内 DOM 计数、toast 与 0 页面异常，硬拒 8790 | `test_p9_visibility.py` 5/5 + `--selfcheck` 4/4；实跑 12/12 全绿，读数 `decisions=4 / unselected_paths=11 / kept=6 / dropped=6`，DOM 4 卡 / 4 已选 / 11 未选 / 0 视野内，toast 一致 |
+| 研究注记 | 真实会话 `视野内 0` 是 tail=6 语义下的真实结果（4 个决策均落在模型视野外，仍完整留在账本与思考地图），不是缺陷；3D 消费侧无需改动 | 装置层可见证据，H4.1 仍【真人】待验 |
+
+**证据边界**：P0–P9 全部装置层 ✅。P9 证明「统一报告从 ICE 控制台到 3D DOM 的因果链完整、计数同源、可见呈现与账本一致」，**装置可见 ≠ 用户感到进展累积**；DSH `desktop` 装载、ICE 控制台并发工作树合并、8790 启动仍需用户/ICE 侧执行；真人 M2 A/B + RQ5 H4.1 未采，H1–H4 全部【真人】待验，M3 未完成。
