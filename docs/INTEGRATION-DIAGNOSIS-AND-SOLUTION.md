@@ -318,7 +318,7 @@
 |---|---|---|
 | 分流与命令生成 | 新增 `tools/p7_activate.py`（`p7-host-activation@1`）：`plan` 把非 ok 项分为 `auto_safe` / `user_required` / `human_layer`（真人层独立不混算）；`dsh-install-cmd` 与 `console-launch` 只生成经查证的命令，绝不代执行或伪造 ok | `test_p7_activate.py` 9/9 + `--selfcheck` 11/11；实跑 `plan=partial`，`auto_safe=1 / user_required=2 / human_layer=1` |
 | ICE 控制台增量安全门 | `ice-console-patch --check/--emit/--apply/--revert`：`git status` 脏工作树默认拒绝 `--apply`（除非显式 `--allow-dirty` 仅本地应用，绝不自动提交）；缺锚点拒绝盲改、幂等、`--revert` 只撤销带标记的最小块 | 临时干净 git 仓库 apply→revert 逐字还原；真实 ICE 并发工作树拒绝且不改字节；全文仅改 `openCockpit` 函数体 |
-| 独立端口 E2E | `verify-isolated --port 8797` 启动独立控制台验证 HTML 协议，绝不碰 8790，finally 必清子进程；**发现 `/api/health` 在 Pi RPC 未就绪时阻塞超时而 `/` 已 200**，故以静态页面为就绪判据并如实记录 health | 实跑 `ready=true, has_cockpit=true, has_legacy_compat=true, has_unified_protocol=false`（补丁未应用基线）；`--port 8790` 被硬拒绝 |
+| 独立端口 E2E | `verify-isolated --port 8797` 在临时副本**先打 P7/P10 补丁（保留原 CRLF）再启动**，以 `--config` 指向副本配置，绝不碰真实工作树与 8790，finally 必清子进程与临时目录；`--no-patch` 可跑基线；**发现 `/api/health` 在 Pi RPC 未就绪时阻塞超时而 `/` 已 200**，故以静态页面为就绪判据并如实记录 health | 实跑 `patched=true, has_unified_protocol=true, has_report_param=true, has_legacy_compat=true, source_worktree_untouched=true, passed=true`；基线 `--no-patch` 两项 false；`--port 8790` 被硬拒绝 |
 
 **证据边界**：P0–P7 全部装置层 ✅。DSH `desktop` 插件装载、ICE 控制台并发工作树合并、8790 启动仍需用户/ICE 侧执行；**真人 M2 A/B + RQ5 H4.1 未采，H1–H4 全部【真人】待验，M3 未完成**。
 

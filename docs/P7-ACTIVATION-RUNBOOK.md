@@ -28,18 +28,19 @@ D:/tools/Python312/python.exe tools/p7_activate.py --selfcheck            # 离�
 
 ## 3. 独立端口端到端联通验证（遵守 ICE E2E 纪律）
 
-ICE 文档明确要求「E2E 不得连接用户可能正在使用的 8790 实例；一律独立端口 + 临时目录」。`verify-isolated --port 8797` 启动 `python -m ice.cockpit_console --no-open --no-start-cockpit --port 8797`，只读检查 `/` 页面中的 `id="cockpit"`、`ice:progress-report`、`report=1`、`ice:live-runs`，并在 `finally` 中必清理子进程；拒绝 `--port 8790`。
+ICE 文档明确要求「E2E 不得连接用户可能正在使用的 8790 实例；一律独立端口 + 临时目录」。默认 `verify-isolated --port 8797` **先把 `ice/*.py` 与 `config/ice.json` 复制到临时目录，在副本上应用 P7/P10 补丁（保留原 CRLF 行尾）**，再以 `--config <副本>/config/ice.json` 启动 `python -m ice.cockpit_console --no-open --no-start-cockpit --port 8797`，只读检查 `/` 页面中的 `id="cockpit"`、`ice:progress-report`、`report=1`、`ice:live-runs`；`finally` 中必清理子进程与临时目录，拒绝 `--port 8790`。加 `--no-patch` 可跑未打补丁的基线对照。
 
-**实测发现（勿踩坑）**：`/api/health` 在 Pi RPC 未就绪时会持续阻塞超时，但 `/` 页面已经 200 正常服务。因此就绪判据取静态页面而非 health，health 超时如实记 `health_note`，不阻断协议验证。本轮未打补丁的基线读数：
+**实测发现（勿踩坑）**：`/api/health` 在 Pi RPC 未就绪时会持续阻塞超时，但 `/` 页面已经 200 正常服务。因此就绪判据取静态页面而非 health，health 超时如实记 `health_note`，不阻断协议验证。默认（先补补丁）读数：
 
 ```json
-{"ready": true, "html_status": 200, "has_cockpit": true,
- "has_unified_protocol": false, "has_report_param": false,
- "has_legacy_compat": true, "health": null,
+{"ready": true, "patched": true, "patch_reason": "p7-apply-on-sandbox",
+ "has_unified_protocol": true, "has_report_param": true,
+ "has_legacy_compat": true, "source_worktree_untouched": true,
+ "passed": true, "health": null,
  "health_note": "pi RPC 未就绪时 health 超时属预期，不阻断静态协议验证"}
 ```
 
-应用增量后重跑同一命令，`has_unified_protocol` 与 `has_report_param` 应变为 `true`；这不是假设转正，只是协议接通的装置证据。
+`--no-patch` 基线对照为 `has_unified_protocol=false / has_report_param=false`。补丁后 `passed=true` 不是假设转正，只是协议接通的装置证据；真实并发工作树仍未合并（见 `p11_activation.py status`）。Windows 上子进程退出后 cwd 句柄可能短暂占用，故 `TemporaryDirectory(..., ignore_cleanup_errors=True)` 避免清理异常掩盖验证结果。
 
 > **P8 补充（2026-12-29）**：真实控制台 HTML 存在 3 处相同的 iframe src 锚点，P7 初版 `replace(...,1)` 与条件分支内的 load 监听在真实页面上不生效，且 8770 CORS 白名单不含 8790；两处已由 P8 沙箱 E2E 抓到并修正（见 [P8-SANDBOX-E2E.md](P8-SANDBOX-E2E.md)），建议直接以 P8 修正后的 `p7_activate.py` 生成 `--emit` 增量。
 

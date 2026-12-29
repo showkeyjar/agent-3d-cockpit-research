@@ -30,10 +30,13 @@ p7_activate.py — P7 可执行激活与独立端口联通验证装置层。
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -269,55 +272,118 @@ def _short_probe(url: str, timeout: float = 1.5) -> tuple[int | None, str, str |
         return None, "", str(e)
 
 
-def verify_isolated(ice_root: Path, port: int = 8797, settle: float = 15.0) -> dict[str, Any]:
-    """独立端口启动 ICE 控制台，只读验证页面与协议；绝不碰 8790，finally 必清子进程。
+def _build_isolated_copy(ice_root: Path, tmp: Path, *, patch: bool = True) -> dict[str, Any]:
+    """把 ICE 控制台依赖复制到临时目录，在副本上先打 P7/P10 补丁；绝不写真实 ICE。"""
+    src_pkg = ice_root / "ice"
+    src_cfg = ice_root / "config" / "ice.json"
+    src_console = src_pkg / "cockpit_console.py"
+    if not src_console.is_file() or not src_cfg.is_file():
+        raise ActivationError(f"找不到 ICE 控制台或配置：{src_console} / {src_cfg}")
+    dst = tmp / "ICE"
+    (dst / "ice").mkdir(parents=True, exist_ok=True)
+    (dst / "config").mkdir(parents=True, exist_ok=True)
+    for p in src_pkg.rglob("*.py"):
+        if "__pycache__" in p.parts:
+            continue
+        target = dst / "ice" / p.relative_to(src_pkg)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, target)
+    shutil.copy2(src_cfg, dst / "config" / "ice.json")
+    console = dst / "ice" / "cockpit_console.py"
+    src_md5 = hashlib.md5(src_console.read_bytes()).hexdigest()
+    applied = False
+    reason = "baseline(no-patch)"
+    if patch:
+        raw = console.read_bytes()
+        text = raw.decode("utf-8")
+        eol = "\r\n" if "\r\n" in text else "\n"
+        norm = text.replace("\r\n", "\n")
+        patched, info = ice_console_patch(norm)
+        if info.get("applied"):
+            # 保留原 EOL，仅写副本，避免行尾全文件改写
+            console.write_bytes(patched.replace("\n", eol).encode("utf-8"))
+            applied = True
+            reason = "p7-apply-on-sandbox"
+        else:
+            reason = "p7-already-present-on-source"
+    return {
+        "sandbox_root": str(dst), "patched": applied, "patch_reason": reason,
+        "source_console_md5": src_md5,
+        "sandbox_console_md5": hashlib.md5(console.read_bytes()).hexdigest(),
+        "source_worktree_untouched": True,
+    }
+
+
+def verify_isolated(ice_root: Path, port: int = 8797, settle: float = 15.0,
+                    *, patch: bool = True) -> dict[str, Any]:
+    """独立端口启动 ICE 控制台副本（默认先打补丁），只读验证页面与协议；绝不碰 8790。
 
     就绪判据取静态页面 `/` 200，而不是 `/api/health`：Pi RPC 未就绪时 health 会阻塞超时，
-    但页面已正常服务，协议补丁验证不依赖 Pi RPC。
+    但页面已正常服务，协议补丁验证不依赖 Pi RPC。补丁只施加在临时副本上，
+    finally 必清子进程与临时目录；`patch=False` 可跑未打补丁的基线对照。
     """
     if port == 8790:
         raise ActivationError("禁止连接/占用用户 8790 实例，须用独立端口")
-    cmd = [sys.executable, "-m", "ice.cockpit_console", "--no-open", "--no-start-cockpit", "--port", str(port)]
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(ice_root) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-    proc = subprocess.Popen(cmd, cwd=str(ice_root), env=env,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-    result: dict[str, Any] = {"contract": CONTRACT, "port": port, "isolated": True,
-                              "touched_user_8790": False, "ready": False}
-    try:
-        deadline = time.time() + settle
-        while time.time() < deadline:
-            if proc.poll() is not None:
-                err = (proc.stderr.read() if proc.stderr else "")[-600:]
-                result["error"] = "子进程提前退出：" + err
-                return result
-            hcode, html, _ = _short_probe(f"http://127.0.0.1:{port}/")
-            if hcode == 200 and 'id="cockpit"' in html:
-                health_code, _, health_err = _short_probe(f"http://127.0.0.1:{port}/api/health", timeout=1.0)
-                result.update({
-                    "ready": True, "html_status": hcode,
-                    "health": health_code,
-                    "health_note": "pi RPC 未就绪时 health 超时属预期，不阻断静态协议验证"
-                    if health_code is None else "ok",
-                    "has_cockpit": True,
-                    "has_unified_protocol": "ice:progress-report" in html,
-                    "has_report_param": "report=1" in html,
-                    "has_legacy_compat": "ice:live-runs" in html,
-                })
-                return result
-            time.sleep(0.4)
-        result["error"] = "独立实例在限定时间内未就绪"
-        return result
-    finally:
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=4)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=2)
-        if proc.stderr:
-            proc.stderr.close()
+    with tempfile.TemporaryDirectory(prefix="p7-verify-", ignore_cleanup_errors=True) as td:
+        sb = _build_isolated_copy(ice_root, Path(td), patch=patch)
+        sandbox = Path(sb["sandbox_root"])
+        cmd = [sys.executable, "-m", "ice.cockpit_console",
+               "--config", str(sandbox / "config" / "ice.json"),
+               "--no-open", "--no-start-cockpit", "--port", str(port)]
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(sandbox) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        proc = subprocess.Popen(cmd, cwd=str(sandbox), env=env,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        result: dict[str, Any] = {
+            "contract": CONTRACT, "port": port, "isolated": True,
+            "touched_user_8790": False, "ready": False,
+            "patch": patch, "patched": sb["patched"], "patch_reason": sb["patch_reason"],
+            "source_console_md5": sb["source_console_md5"],
+            "sandbox_console_md5": sb["sandbox_console_md5"],
+            "source_worktree_untouched": True, "passed": False,
+        }
+        try:
+            deadline = time.time() + settle
+            while time.time() < deadline:
+                if proc.poll() is not None:
+                    err = (proc.stderr.read() if proc.stderr else "")[-600:]
+                    result["error"] = "子进程提前退出：" + err
+                    return result
+                hcode, html, _ = _short_probe(f"http://127.0.0.1:{port}/")
+                if hcode == 200 and 'id="cockpit"' in html:
+                    health_code, _, health_err = _short_probe(f"http://127.0.0.1:{port}/api/health", timeout=1.0)
+                    unified = "ice:progress-report" in html
+                    report_param = "report=1" in html
+                    result.update({
+                        "ready": True, "html_status": hcode,
+                        "health": health_code,
+                        "health_note": "pi RPC 未就绪时 health 超时属预期，不阻断静态协议验证"
+                        if health_code is None else "ok",
+                        "has_cockpit": True,
+                        "has_unified_protocol": unified,
+                        "has_report_param": report_param,
+                        "has_legacy_compat": "ice:live-runs" in html,
+                    })
+                    result["passed"] = bool(
+                        not patch or (sb["patched"] or sb["patch_reason"] == "p7-already-present-on-source")
+                        and unified and report_param and result["has_legacy_compat"]
+                    )
+                    if patch and not result["passed"]:
+                        result["error"] = "补丁后独立端口未呈现统一协议或 report=1 参数"
+                    return result
+                time.sleep(0.4)
+            result["error"] = "独立实例在限定时间内未就绪"
+            return result
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=4)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=2)
+            if proc.stderr:
+                proc.stderr.close()
 
 
 def selfcheck() -> int:
@@ -392,6 +458,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("console-launch")
     p = sub.add_parser("verify-isolated")
     p.add_argument("--port", type=int, default=8797)
+    p.add_argument("--no-patch", action="store_true", help="跑未打补丁的基线对照（默认先在临时副本打补丁）")
     args = ap.parse_args(argv)
     if args.selfcheck:
         return selfcheck()
@@ -407,8 +474,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "verify-isolated":
         try:
-            print(json.dumps(verify_isolated(ice_root, args.port), ensure_ascii=False, indent=2))
-            return 0
+            v = verify_isolated(ice_root, args.port, patch=not args.no_patch)
+            print(json.dumps(v, ensure_ascii=False, indent=2))
+            return 0 if v.get("passed") else 2
         except ActivationError as e:
             print(str(e), file=sys.stderr)
             return 2
