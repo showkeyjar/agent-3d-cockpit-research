@@ -27,12 +27,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-_BACKEND_DIR = Path(__file__).resolve().parents[1] / "prototype" / "backend"
-if str(_BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(_BACKEND_DIR))
+_ROOT = Path(__file__).resolve().parents[1]
+_BACKEND_DIR = _ROOT / "prototype" / "backend"
+for _p in (str(_ROOT), str(_BACKEND_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import session_stream  # noqa: E402
 import thought_map  # noqa: E402
+from progress_core.workbuddy_report import build_report_from_projections  # noqa: E402
 
 
 def _evidence_counts(runs: list[dict]) -> dict[str, int]:
@@ -152,6 +155,9 @@ def build_auto_report(
         "P4 可感知性与用户收益属【真人】待验。",
     ])
 
+    progress_report = build_report_from_projections(
+        tm, stream, source=path.name, session_file=str(path), tail_intents=tail_intents,
+    )
     return {
         "ok": True,
         "session_file": str(path),
@@ -163,4 +169,5 @@ def build_auto_report(
             "topics": tm.get("topics") or [],
             "tail_intents": tm.get("tailIntents", tail_intents),
         },
+        "progress_report": progress_report,
     }

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-3d-cockpit.local/contracts/progress-report@1.schema.json",
+  "title": "progress-report@1 — 统一只读进展报告载荷",
+  "description": "宿主内摘要、常驻 3D 窗口、ICE 控制台 iframe 三处消费方共用的单一只读载荷。所有派生计数由 progress_core.build_report / dsh-plugin/lib/report-contract.js 同一算法生成，不得各自重算。证据边界：只证明信息在账本里、投影算对；P4 可感知性与 H1-H4 属【真人】待验。",
+  "type": "object",
+  "required": ["schema", "profile", "provenance", "audit", "horizon", "decisions", "unselected_paths", "evidence", "runs", "summary"],
+  "properties": {
+    "schema": { "const": "progress-report@1" },
+    "profile": { "enum": ["execution-ledger", "conversation-stream", "ice"] },
+    "provenance": {
+      "type": "object",
+      "required": ["host", "source", "contract", "core_version", "read_only"],
+      "properties": {
+        "host": { "type": "string" },
+        "source": { "type": "string" },
+        "contract": { "const": "progress-core@1" },
+        "core_version": { "type": "string" },
+        "read_only": { "const": true },
+        "session_file": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "audit": { "type": "object", "description": "由 progress_core.audit_progress(trace, profile) 产出，不复制判据" },
+    "horizon": { "type": "object", "description": "由 progress_core.digest_horizon(turns, profile) 产出：kept_seqs / dropped" },
+    "decisions": {
+      "type": "array",
+      "description": "决策骨架；无候选树的宿主必须给空数组，不得编造",
+      "items": { "type": "object" }
+    },
+    "unselected_paths": {
+      "type": "array",
+      "description": "由 decisions[].rejected 确定性展平，附 decision_seq / question / label",
+      "items": { "type": "object" }
+    },
+    "evidence": {
+      "type": "array",
+      "description": "可核对的真实事件/工具凭据；不冒充 llm",
+      "items": { "type": "object" }
+    },
+    "runs": {
+      "type": "array",
+      "description": "3D 回放节点，与 agent-3d-cockpit/runs@1 节点结构兼容",
+      "items": { "type": "object" }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["decisions", "unselected_paths", "kept", "dropped", "verdict", "fail", "warn", "runs"],
+      "properties": {
+        "decisions": { "type": "integer", "minimum": 0 },
+        "unselected_paths": { "type": "integer", "minimum": 0 },
+        "kept": { "type": "integer", "minimum": 0 },
+        "dropped": { "type": "integer", "minimum": 0 },
+        "verdict": { "type": "string" },
+        "fail": { "type": "integer", "minimum": 0 },
+        "warn": { "type": "integer", "minimum": 0 },
+        "runs": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "note": { "type": "string" }
+  },
+  "additionalProperties": false
+}

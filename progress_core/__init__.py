@@ -26,6 +26,7 @@ from typing import Any
 _HERE = Path(__file__).resolve().parent
 _BASE_PATH = _HERE.parent / "workbuddy-mcp" / "thinking_map_core.py"
 _PROFILES_PATH = _HERE / "profiles.py"
+_REPORT_PATH = _HERE / "report.py"
 
 
 def _load_module(name: str, path: Path) -> Any:
@@ -39,10 +40,12 @@ def _load_module(name: str, path: Path) -> Any:
 
 BASE = _load_module("_progress_core_base", _BASE_PATH)
 PROFILES_IMPL = _load_module("_progress_core_profiles", _PROFILES_PATH)
+REPORT_IMPL = _load_module("_progress_core_report", _REPORT_PATH)
 
 CONTRACT: str = BASE.CONTRACT
 CORE_VERSION: str = BASE.CORE_VERSION
 TAIL: int = BASE.TAIL
+REPORT_SCHEMA: str = REPORT_IMPL.REPORT_SCHEMA
 
 PROFILES: dict[str, dict[str, Any]] = PROFILES_IMPL.PROFILES
 ICE_OVERRIDDEN_CODES: tuple[str, ...] = PROFILES_IMPL.ICE_OVERRIDDEN_CODES
@@ -90,11 +93,21 @@ def audit_progress(trace_input: Any, profile: str = "execution-ledger") -> dict:
     return PROFILES_IMPL.audit_progress_profile(trace_input, require_profile(profile), BASE)
 
 
+# progress-report@1 统一载荷构造器（三处消费方共用）
+build_report = REPORT_IMPL.build_report
+derive_summary = REPORT_IMPL.derive_summary
+derive_unselected_paths = REPORT_IMPL.derive_unselected_paths
+render_summary_md = REPORT_IMPL.render_summary_md
+postmessage_payload = REPORT_IMPL.postmessage_payload
+
+
 __all__ = [
-    "CONTRACT", "CORE_VERSION", "TAIL", "PROFILES",
+    "CONTRACT", "CORE_VERSION", "TAIL", "REPORT_SCHEMA", "PROFILES",
     "ICE_OVERRIDDEN_CODES", "ICE_EXTENSION_RULES", "ICE_NOTES", "ICE_HORIZON_NOTE",
     "BASE", "PROFILES_IMPL", "core_contract", "require_profile",
     "is_base_real_turn", "kept_seqs_through", "build_mindmap", "parse_json",
     "md_one", "mm_safe", "to_array",
     "is_real_turn", "digest_horizon", "audit_progress",
+    "build_report", "derive_summary", "derive_unselected_paths",
+    "render_summary_md", "postmessage_payload",
 ]

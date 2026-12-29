@@ -245,3 +245,20 @@
 **未代做（需用户操作）**：DSH 活跃 profile 是 `~/.dsh/profiles/desktop`，`session_report_auto` 要等用户按 P0 记录的官方 CLI 把 0.3.0 插件装进 `desktop` profile 并重启后才能在该宿主内调用；三宿主 MCP 均需刷新连接器/重开会话才可见新注册。
 
 **证据边界**：P2 全绿仍是装置层 ✅（数据自动取到、投影算对、不倒数据不编造），H1–H4 / P4 保持【真人】待验；P3（`runs@1` → `progress-report@1` 协议收敛）未做。
+
+---
+
+## 11. P3 统一协议收敛执行记录（2026-12-29）
+
+把「宿主内摘要 / 常驻 3D 窗口 / ICE 控制台 iframe」三处消费方收敛到同一只读载荷 `progress-report@1`，消除 `runs@1` 与 `ice:live-runs` 各自编码、各自计数的代差。
+
+| 项 | 变更 | 验证 |
+|---|---|---|
+| 载荷契约 | 新增 `contracts/progress-report@1.schema.json`；`progress_core/report.py` 与 Node 镜像 `dsh-plugin/lib/report-contract.js` 提供唯一 `build_report` / `derive_summary` / `render_summary_md` / `postmessage_payload`。字段 `audit` / `horizon` / `decisions` / `unselected_paths` / `evidence` / `runs` / `provenance` / `summary`，`summary.decisions` 与 `summary.dropped` 由单一算法派生 | `test_progress_report_contract.py` 5/5；Node↔Python 同 fixture 载荷逐字段、摘要逐字相等 |
+| WorkBuddy 同源投影 | 新增 `progress_core/workbuddy_report.py`，复用 `thought_map.project` + `session_stream.project`；`conversation_adapter.build_auto_report` 与 MCP `session_report_auto` 直接挂同一载荷与 `render_summary_md` 摘要；`conversation-stream` horizon 按真实意图轮计算，不套 llm 四态 | 真实会话：决策 4 / 未选之路 11 / 视野内 6 / 掉出 0 / 28 节点；MCP 与 3D 后端投影完全相等 |
+| 3D 后端与常驻窗口 | `prototype/backend/server.py` 新增只读路由 `GET /api/progress-report/{name}`；`prototype/index.html` 新增 `?report=1` 消费入口、`applyProgressReport()` 与 `ice:progress-report` postMessage 处理器（保留 `ice:live-runs` 兼容） | `test_progress_report_ui.js` 13/13：三处决策数=8、未选之路=16、视野内=6、掉出=2，逐字段一致；既有 UI 回归 14/14 + 10/10 + 19/19 |
+| ICE 桥接统一 | `ice/cockpit_bridge.py` 抽出唯一 `_run_of_task` 编码器（runs@1 与统一载荷共用），新增 `progress_report()` / `progress_report_postmessage()`；`report()` 与 `task_runs()` 均附 `progress_report`，且 `report()` 的 audit/horizon 改用 `profile="ice"` 与统一载荷逐字段同源；旧单文件内核保留兼容分支 | `ICE/tests/test_pi_client.py` 新增统一载荷测试；`test_mcp.py` + `test_progress.py` + `test_pi_client.py` 80 passed / 1 failed（既有并发 `cockpit_console.py` 失败，与本次无关） |
+
+**ICE 控制台 iframe 的落地边界（诚实记录）**：`ice/cockpit_console.py` 处于 ICE 并发未提交工作树中（相对 HEAD +258/-1 行），本阶段刻意不修改该文件，以免把并发改动混入提交。控制台目前仍走兼容 `ice:live-runs`；3D 侧已原生支持 `ice:progress-report`，且 `cockpit_bridge.progress_report()` + `progress_report_postmessage()` 已备好标准转发入口。待 ICE 工作树稳定后，控制台只需把 `pushLiveRuns()` 改为转发 `/api/progress-report` 返回的载荷即可完全切到统一协议（约 10 行，无判据重算）。
+
+**证据边界**：P3 全绿只升级装置层 ✅（同一账本下三处计数一致、不倒数据不编造）；H1–H4 / P4 仍【真人】待验。P0–P3 全部装置层完成，P4 需真人数据。

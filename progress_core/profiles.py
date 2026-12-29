@@ -291,9 +291,43 @@ def is_real_turn_profile(t: Any, profile: str, base: Any) -> bool:
     return base.is_real_turn(t)
 
 
+def _conversation_stream_digest_horizon(turns_input: Any, *, tail: int | None = None) -> dict:
+    """宿主对话流的视野边界：按意图轮 seq 计，不套 llm 真实轮判据。"""
+    turns = [t for t in (turns_input if isinstance(turns_input, list) else []) if isinstance(t, dict)]
+    window = tail if tail is not None else 6
+    real = [t for t in turns if t.get("seq") is not None]
+    kept_now = [t.get("seq") for t in real[-window:]]
+    kept = set(kept_now)
+
+    def kept_through(idx: int) -> list:
+        return [t.get("seq") for t in real[: idx + 1][-window:]]
+
+    dropped = []
+    for t in real:
+        if t.get("seq") in kept:
+            continue
+        from_seq = None
+        for i, later in enumerate(turns):
+            if later.get("seq") is None or later["seq"] <= t["seq"]:
+                continue
+            if t.get("seq") not in kept_through(i):
+                from_seq = later.get("seq")
+                break
+        dropped.append({"seq": t.get("seq"), "from_seq": from_seq})
+    return {
+        "kept_seqs": kept_now,
+        "dropped": dropped,
+        "non_real_seqs": [t.get("seq") for t in turns if t.get("seq") is None],
+        "tail": window,
+        "note": "视野按宿主真实意图轮 seq 计算（tail=%d），不是 llm 执行轮；掉出不等于模型真忘了。" % window,
+    }
+
+
 def digest_horizon_profile(turns_input: Any, profile: str, base: Any, *, tail: int | None = None) -> dict:
     if profile == "ice":
         return _ice_digest_horizon(turns_input, base, tail=tail)
+    if profile == "conversation-stream":
+        return _conversation_stream_digest_horizon(turns_input, tail=tail)
     return base.digest_horizon(turns_input)
 
 

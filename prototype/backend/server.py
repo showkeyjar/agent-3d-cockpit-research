@@ -34,6 +34,10 @@ BACKEND_DIR = Path(__file__).parent.resolve()
 PROJECT_DIR = BACKEND_DIR.parent
 FORECASTER_DIR = PROJECT_DIR / "forecaster"
 sys.path.insert(0, str(FORECASTER_DIR))
+# progress-core@1：仓库内与 LIVE 目录都能定位到同一版本化内核（只读）
+_REPO_ROOT = PROJECT_DIR if (PROJECT_DIR / "progress_core").is_dir() else (PROJECT_DIR.parent / "agent-3d-cockpit-research")
+if (_REPO_ROOT / "progress_core").is_dir() and str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 from core import (
     SpeculativeForecaster,
@@ -447,6 +451,49 @@ async def thought_map(name: str, tail: int = 6):
         return JSONResponse(payload, headers={"Cache-Control": "no-store"})
     except Exception as e:
         return JSONResponse({"ok": False, "error": "project failed: " + str(e)}, status_code=500)
+
+
+# ── P3 · 统一只读载荷 progress-report@1（只读）────────────────────────────
+# ?report=1 / ICE 控制台 iframe 与 MCP session_report_auto 消费同一份载荷：
+# 决策数、未选之路数、视野内/掉出数均由 progress_core.build_report 唯一派生。
+@app.get("/api/progress-report/{name}")
+async def api_progress_report(name: str, tail: int = 6, tools: int = 4):
+    import asyncio
+    try:
+        from thought_map import resolve_session_path, project as project_thought_map
+        from session_stream import project as project_stream
+        from progress_core.workbuddy_report import build_report_from_projections
+        from progress_core.report import render_summary_md
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "progress-core unavailable: " + str(e)}, status_code=500)
+    try:
+        fp = resolve_session_path(name)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    if not fp.is_file():
+        return JSONResponse({"ok": False, "error": "session not found"}, status_code=404)
+    tail = max(1, min(12, tail))
+    tools = max(0, min(8, tools))
+
+    def _build():
+        tm = project_thought_map(fp, tail_intents=tail)
+        stream = project_stream(fp, tail_intents=tail, tools_per_intent=tools)
+        return build_report_from_projections(
+            tm, stream, source=fp.name, session_file=str(fp), tail_intents=tail,
+        )
+
+    try:
+        report = await asyncio.to_thread(_build)
+        return JSONResponse({
+            "ok": True,
+            "schema": report["schema"],
+            "session": name,
+            "sessionFile": fp.stem,
+            "report": report,
+            "markdown": render_summary_md(report),
+        }, headers={"Cache-Control": "no-store"})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "progress-report failed: " + str(e)}, status_code=500)
 
 
 # 静态文件：three.js 本地库

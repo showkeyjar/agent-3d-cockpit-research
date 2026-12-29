@@ -248,7 +248,8 @@ async def session_report_auto(
     """
     try:
         r = build_auto_report(session_id, tail_intents, tools_per_intent)
-        return r["markdown"]
+        from progress_core.report import render_summary_md
+        return render_summary_md(r["progress_report"]) + "\n\n" + r["markdown"]
     except Exception as e:
         return f"session_report_auto 读取失败（请确认宿主会话日志存在，或改用 session_report 并显式提供账本）：{e}"
 

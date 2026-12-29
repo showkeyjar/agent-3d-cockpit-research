@@ -9748,6 +9748,36 @@ function startMindStream(name, tail){
   };
 }
 
+// P3 · progress-report@1 统一消费入口：宿主内摘要 / 常驻窗口 / ICE 控制台
+// 只消费同一载荷与同一 summary（决策数/未选之路/视野内/掉出数），不自行重算。
+function applyProgressReport(report, opts){
+  if (!report || report.schema !== 'progress-report@1') throw new Error('不是 progress-report@1 载荷');
+  const o = opts || {};
+  const runs = Array.isArray(report.runs) ? report.runs : [];
+  if (o.renderRuns !== false){
+    loadReplayRuns(JSON.stringify({ schema:'agent-3d-cockpit/runs@1', runs }),
+      { silent: o.silent !== false, keepCamera: !!o.keepCamera, keepSelected: !!o.keepCamera });
+  }
+  const s = report.summary || {};
+  const kept = (report.horizon && report.horizon.kept_seqs) || [];
+  const decisions = (Array.isArray(report.decisions) ? report.decisions : []).map(d => Object.assign({}, d, {
+    inView: d.inView !== undefined ? !!d.inView : kept.indexOf(d.round) >= 0,
+  }));
+  MIND.data = {
+    stats: { intentRounds: (s.kept||0) + (s.dropped||0), decisions: s.decisions||0,
+      roadsNotTaken: s.unselected_paths||0 },
+    decisions,
+  };
+  MIND.active = false;
+  MIND.lastSync = Date.now();
+  renderMindMap();
+  window.__cockpitProgressReport = {
+    schema: report.schema, profile: report.profile,
+    summary: s, host: (report.provenance||{}).host, at: Date.now(),
+  };
+  return window.__cockpitProgressReport;
+}
+
 function bootReplayUI(){
   document.getElementById('rpClose')?.addEventListener('click', () => {
     document.getElementById('replayPanel')?.classList.remove('show');
@@ -9799,11 +9829,23 @@ function bootReplayUI(){
   }
   // v0.9.61 · ?map=1 思考地图：替代流水账面板，3D 场景仍随 stream 联动。
   // 目标会话取 stream 参数（没有就用 auto），与 3D 节点同源。
-  if (qAll.get('map') === '1'){
+  if (qAll.get('map') === '1' && qAll.get('report') !== '1'){
     const mapName = (st && st !== 'auto') ? st : 'auto';
     // 隐藏流水账面板，交给地图面板（3D 节点照常长，只是不显示旧面板）
     document.getElementById('replayPanel')?.classList.remove('show');
     startMindStream(mapName, Number(qAll.get('tail'))||6);
+  }
+  // P3 · ?report=1 直接消费 progress-report@1（与 MCP session_report_auto 同源同计数）
+  if (qAll.get('report') === '1'){
+    const repName = (st && st !== 'auto') ? st : 'auto';
+    const tail = Number(qAll.get('tail'))||6;
+    const tools = qAll.get('tools')==null?4:Number(qAll.get('tools'));
+    document.getElementById('replayPanel')?.classList.remove('show');
+    fetch('http://127.0.0.1:8770/api/progress-report/' + encodeURIComponent(repName)
+      + '?tail=' + tail + '&tools=' + tools, {cache:'no-store'})
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(d => { if (d.ok === false) throw new Error(d.error || 'report error'); applyProgressReport(d.report, {silent:true}); })
+      .catch(e => showToast('统一报告载入失败：' + e.message, '#ff8a8a'));
   }
   // URL ?live=<name> 实时联动：轮询 live 账本（助手手动写入，降级方案）
   const lv = new URLSearchParams(location.search).get('live');
@@ -9861,6 +9903,22 @@ function bootReplayUI(){
       try { mhost = new URL(event.origin).hostname; } catch (e) { return; }
       if (['127.0.0.1', 'localhost', '::1'].indexOf(mhost) < 0) return;
       renderMetricsBadge(data.payload || null);
+      return;
+    }
+    if (data && data.type === 'ice:progress-report') {
+      // P3 · ICE 控制台 → 3D：转发 cockpit_bridge 产出的 progress-report@1 原样载荷。
+      // 决策/掉出计数全部来自同一内核，不再由控制台另造第三套编码器。
+      if (event.source !== window.parent) return;
+      let phost = '';
+      try { phost = new URL(event.origin).hostname; } catch (e) { return; }
+      if (['127.0.0.1', 'localhost', '::1'].indexOf(phost) < 0) return;
+      try {
+        const rep = data.report || data.payload;
+        const h = applyProgressReport(rep, { silent:true, keepCamera:REPLAY.active });
+        showToast('统一进展报告 · 决策 ' + h.summary.decisions + ' · 掉出 ' + h.summary.dropped, '#a78bfa');
+      } catch (e) {
+        showToast('ICE 统一报告载入失败：' + e.message, '#ff8a8a');
+      }
       return;
     }
     if (data && data.type === 'ice:live-runs') {
