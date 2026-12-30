@@ -8980,6 +8980,9 @@ function animate(){
   // 仍为平滑阻尼（非瞬跳），落位后静止不变量保持；driveTo 落位帧已直接 snap。
   cam.focus.lerp(_gaze ? _gaze.target : _camFollow, Math.min(1, d * 2.5));
   _camLook.copy(cam.focus).add(cam.pan);
+  // v0.9.65 · 3D 空间视图：机位仍守轨道不变量，仅把视线注视点对准路网中心，
+  // 避免整个路网挤在画面上方一条窄带里。
+  if (typeof SPACE_MODE !== 'undefined' && SPACE_MODE && _spaceFocus) _camLook.copy(_spaceFocus);
   camera.lookAt(_camLook);
 
   // v0.9.53：移除 F3.6b 行驶相机颠簸（camera.y += sin(t*18)*bob）。
@@ -9240,6 +9243,7 @@ const LIVE_MODE_LABEL = STANDALONE ? ' <b style="color:#7fe3d0">常驻独立窗�
 const MAP_MODE = new URLSearchParams(location.search).get('map') === '1';
 // v0.9.64 · 3D 空间视图（?space=1）：3D 为主、文字全收，信息靠纵深/分层/连线/视野带表达
 const SPACE_MODE = new URLSearchParams(location.search).get('space') === '1';
+const _spaceFocus = SPACE_MODE ? new THREE.Vector3(0, 2.2, -20) : null;
 function replayParsePayload(text){
   let data;
   try { data = JSON.parse(text); }
@@ -9483,27 +9487,69 @@ function replaySeqSprite(text, color){
   sp.scale.set(2.6, 1.3, 1);
   return sp;
 }
-// v0.9.64 · 3D 空间布局：近处=此刻，远处=历史；按事件类型分轨，视野内抬高成亮带。
-// 信息由空间位置/高度/颜色/连线承载，不靠文字牌。只改回放节点，不碰 journey 与相机不变量。
+// v0.9.65 · 3D 路牌：只贴在图元旁的最短语义锚点（2~4 字），不是侧栏文字面板
+function spaceTextSprite(text, color, opts){
+  opts = opts || {};
+  const fs = opts.fontSize || 28;
+  const cv = document.createElement('canvas');
+  const c0 = cv.getContext('2d');
+  c0.font = `600 ${fs}px "Microsoft YaHei", sans-serif`;
+  cv.width = Math.max(64, Math.ceil(c0.measureText(text).width) + 30);
+  cv.height = fs + 20;
+  const ctx = cv.getContext('2d');
+  ctx.font = `600 ${fs}px "Microsoft YaHei", sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(5,10,22,.82)';
+  roundRect(ctx, 1, 1, cv.width - 2, cv.height - 2, 9); ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.fillText(text, cv.width / 2, cv.height / 2 + 1);
+  const tex = new THREE.CanvasTexture(cv); tex.needsUpdate = true;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false, depthTest:false}));
+  sp.userData.text = text;
+  const h = opts.worldHeight || 0.95;
+  sp.scale.set(h * cv.width / cv.height, h, 1);
+  sp.renderOrder = 20;
+  return sp;
+}
+function spaceAddLabel(group, text, color, pos, opts){
+  const sp = spaceTextSprite(text, color, opts);
+  sp.position.set(pos[0], pos[1], pos[2]);
+  group.add(sp);
+  return sp;
+}
+// v0.9.65 · 3D 空间布局：左=过去、右=此刻，三层高度分轨（提问高 / 工具中 / 回答低）。
+// 眼位固定在 1.35m 的司机视角下用「横向时间轴 + 高度分层」铺满画面，不再压成一条扁带。
+// 只改回放节点，不碰 journey 与相机不变量。
 function spaceNodePos(i, n, r, kept, real){
   const kind = r && r.kind;
-  const inView = kept.has(r.seq);
-  const z = -(4 + (n - 1 - i) * 3.1);
-  let x, y;
-  if (kind === 'intent'){ x = -10.5; y = 0.9; }
-  else if (kind === 'tool'){ x = 0.2 + ((i % 3) - 1) * 2.6; y = 0.15 + (i % 2) * 0.4; }
-  else if (kind === 'answer'){ x = 10.5; y = 1.7; }
-  else { x = (i % 2 ? 5.4 : -5.4); y = 0.5; }
-  if (inView) y += 3.5;
+  const t = n > 1 ? i / (n - 1) : 1;
+  const x = -16 + t * 30;
+  const z = -10 - (1 - t) * 6;
+  let y;
+  if (kind === 'intent') y = 8.8;
+  else if (kind === 'tool') y = 4.4 + ((i % 3) - 1) * 0.35;
+  else if (kind === 'answer') y = 0.4;
+  else y = 2.4 + (i % 2 ? 0.6 : -0.6);
   return [x, y, z];
 }
-// 机位仍由 rail 逻辑管（anchor=-π/2 退到轨道后方 +z），只调俯角与退距让纵深铺开。
-function spaceFrameCamera(n){
+// 机位仍由 rail 逻辑管（anchor=-π/2 退到轨道后方 +z），只调视线焦点与退距让路网铺开。
+function spaceFrameCamera(n, pts){
   if (typeof cam === 'undefined') return;
   camAnchorYaw = camAnchorYawT = -Math.PI/2;
   cam.yaw = cam.yawT = -Math.PI/2;
   cam.pitch = cam.pitchT = -0.32;
-  cam.dist = cam.distT = 9 + Math.min(3, (n || 20) * 0.1);
+  cam.dist = cam.distT = 13;
+  if (_spaceFocus) _spaceFocus.set(-1, 6.2, -12);
+  // 隐藏演示载具/概念风景/「现在」标记等与空间视图无关的物件（含子对象，避免双焦点）
+  for (const obj of [agent, nowMarker, sceneryGroup, trailPts]){
+    if (obj) obj.traverse(x => { x.visible = false; });
+  }
+  if (typeof roadGroup !== 'undefined' && roadGroup){
+    for (const ch of roadGroup.children){
+      if (ch !== _replayGroup && ch !== _spaceBranchGroup) ch.traverse(x => { x.visible = false; });
+    }
+  }
   if (typeof manualCamDirty !== 'undefined'){ try { manualCamDirty = true; } catch(e){} }
 }
 function loadReplayRuns(text, opts){
@@ -9526,27 +9572,43 @@ function loadReplayRuns(text, opts){
     : runs.map((_, i) => replayNodePos(i, n));
   // 细连线（示意轮次顺序，非真实轨迹）
   if (SPACE_MODE){
-    // 三条平行轨道：同类事件各自连成清晰的路径，跨轨只留极细的时间丝
-    for (let i = 1; i < pts.length; i++){
-      _replayGroup.add(glowTube([pts[i-1], pts[i]], 0.02, '#24445c', 0.28, 12));
-      if (runs[i].kind && runs[i].kind === runs[i-1].kind){
-        _replayGroup.add(glowTube([pts[i-1], pts[i]], 0.11,
-          runs[i].kind === 'intent' ? '#5ee0ff' : runs[i].kind === 'answer' ? '#7fe3d0' : '#34f5a0',
-          0.95, 16));
+    // 三条连续亮轨：同 kind 节点按时间直连（不被中间其他 kind 打断），视野内更亮
+    for (const kind of ['intent', 'tool', 'answer']){
+      const idxs = [];
+      runs.forEach((r, i) => { if (r.kind === kind) idxs.push(i); });
+      const col = kind === 'intent' ? '#5ee0ff' : kind === 'answer' ? '#7fe3d0' : '#34f5a0';
+      for (let k = 1; k < idxs.length; k++){
+        _replayGroup.add(glowTube([pts[idxs[k-1]], pts[idxs[k]]], 0.10, col,
+          kept.has(runs[idxs[k]].seq) ? 0.95 : 0.32, 16));
       }
     }
-    // 地面刻度线：给纵深一个静默参照，不靠文字也能读出距离
-    const zNear = pts[pts.length-1][2] + 2, zFar = pts[0][2] - 2;
-    _replayGroup.add(glowTube([[0, -0.5, zNear], [0, -0.5, zFar]], 0.04, '#2a4a63', 0.7, 20));
-    for (let i = 0; i < pts.length; i += 5){
-      const z = pts[i][2];
-      _replayGroup.add(glowTube([[-17, -0.5, z], [17, -0.5, z]], 0.035, '#2a4a63', 0.65, 8));
+    // 跨轨只留极细时间丝，表示轮次推进而非同一条路
+    for (let i = 1; i < pts.length; i++){
+      _replayGroup.add(glowTube([pts[i-1], pts[i]], 0.015, '#24445c', 0.2, 12));
     }
-    // 模型视野起点：横跨轨道的一条静态亮线（视野内节点整体抬高）
+    // 地面刻度：横向基准 + 时间刻度，给「左=过去 / 右=此刻」一个静默参照
+    _replayGroup.add(glowTube([[-17, -0.4, -11], [15, -0.4, -11]], 0.035, '#2a4a63', 0.65, 20));
+    for (let i = 0; i < pts.length; i += 5){
+      const x = pts[i][0];
+      _replayGroup.add(glowTube([[x, -0.4, -17], [x, -0.4, -9]], 0.03, '#2a4a63', 0.55, 8));
+    }
+    // 模型视野起点：一道竖线贯穿三层高度，右边是模型还看得见的节点
     const firstInView = pts.findIndex((_, i) => kept.has(runs[i].seq));
     if (firstInView >= 0){
-      const z = pts[firstInView][2] + 0.8;
-      _replayGroup.add(glowTube([[-17, 0.1, z], [17, 0.1, z]], 0.05, '#34f5a0', 0.6, 12));
+      const p = pts[firstInView];
+      _replayGroup.add(glowTube([[p[0], -0.4, p[2]], [p[0], 10.2, p[2]]], 0.05, '#34f5a0', 0.65, 12));
+      spaceAddLabel(_replayGroup, '视野起点', '#34f5a0',
+        [p[0], 6.2, p[2]], {worldHeight: 1.05});
+    }
+    // 三枚轨名贴在最左（历史端）对应高度上
+    for (const [kind, label, col] of [
+      ['intent', '提问', '#5ee0ff'], ['tool', '工具', '#34f5a0'], ['answer', '回答', '#7fe3d0']
+    ]){
+      const idx = runs.findIndex(r => r.kind === kind);
+      if (idx >= 0){
+        spaceAddLabel(_replayGroup, label, col,
+          [pts[idx][0] - 1.5, pts[idx][1], pts[idx][2]], {worldHeight: 1.35});
+      }
     }
   } else if (pts.length > 1){
     for (let i = 1; i < pts.length; i++){
@@ -9554,6 +9616,7 @@ function loadReplayRuns(text, opts){
       _replayGroup.add(tube);
     }
   }
+  const lastIntent = SPACE_MODE ? runs.slice().reverse().find(r => r.kind === 'intent') : null;
   runs.forEach((r, i) => {
     const isReal = real.has(r.seq), inView = kept.has(r.seq);
     const color = replayColor(r, inView, isReal);
@@ -9587,22 +9650,31 @@ function loadReplayRuns(text, opts){
       sp.position.set(p[0], p[1] + 1.8, p[2]);
       _replayGroup.add(sp);
     }
-    if (REPLAY.selected === r.seq){
+    const isFocus = SPACE_MODE ? (lastIntent && r.seq === lastIntent.seq) : (REPLAY.selected === r.seq);
+    if (isFocus){
       orb.scale.setScalar(SPACE_MODE ? 1.8 : 1.35);
       if (SPACE_MODE){
-        // 当前节点：一圈静态水平光环，纯图形焦点（无文字、无动效）
+        // 当前提问：一圈正面朝向视线的静态光环，全场唯一焦点
         const ring = new THREE.Mesh(
-          new THREE.RingGeometry(1.5, 1.72, 32),
-          new THREE.MeshBasicMaterial({color:'#34f5a0', side:THREE.DoubleSide, transparent:true, opacity:0.55, depthWrite:false})
+          new THREE.RingGeometry(0.95, 1.12, 32),
+          new THREE.MeshBasicMaterial({color:'#5ee0ff', side:THREE.DoubleSide, transparent:true, opacity:0.7, depthWrite:false})
         );
-        ring.rotation.x = -Math.PI/2;
-        ring.position.set(p[0], p[1] - 0.05, p[2]);
+        ring.position.set(p[0], p[1], p[2]);
         _replayGroup.add(ring);
       }
     }
   });
+  if (SPACE_MODE && lastIntent){
+    // 「此刻」贴在带光环的当前提问上方，带一句真实提问的短片段——回答「现在在发生什么」
+    const selIdx = runs.findIndex(r => r.seq === lastIntent.seq);
+    if (selIdx >= 0){
+      const q = lastIntent.context ? String(lastIntent.context).replace(/\s+/g, ' ').slice(0, 12) : '';
+      spaceAddLabel(_replayGroup, q ? ('此刻 · ' + q) : '此刻', '#5ee0ff',
+        [pts[selIdx][0], pts[selIdx][1] + 1.8, pts[selIdx][2]], {worldHeight: 1.15});
+    }
+  }
   // live 增量刷新：保持机位与已选节点，不重新取景、不刷屏 toast（避免对话推进时界面乱跳）。
-  if (!opts.keepCamera){ if (SPACE_MODE) spaceFrameCamera(n); else replayFrameCamera(); }
+  if (!opts.keepCamera){ if (SPACE_MODE) spaceFrameCamera(n, pts); else replayFrameCamera(); }
   if (opts.keepSelected != null) REPLAY.selected = opts.keepSelected;
   renderReplayPanel();
   document.getElementById('replayDrop')?.classList.remove('show');
@@ -10214,7 +10286,7 @@ init();
     const decisions = Array.isArray(d.decisions) ? d.decisions : [];
     // 决策按时间顺序对齐可见 intent 轮：取最近 N 个决策，最新的落在最近的节点上
     const recentDecisions = decisions.slice(-intentIdx.length);
-    let count = 0;
+    let count = 0, firstTip = null;
     for (let j = 0; j < recentDecisions.length; j++){
       const dec = recentDecisions[j];
       const idx = intentIdx[j];
@@ -10223,13 +10295,18 @@ init();
       const not = (dec.options || []).filter(o => o.chosen === false);
       const kMax = Math.min(3, not.length);
       for (let k = 0; k < kMax; k++){
-        const tip = [p[0] - 2.2 - k*1.5, p[1] + 1.2 + k*0.85, p[2] - 1.2 - k*0.9];
+        const tip = [p[0] - 0.8 - k*0.7, p[1] + 1.6 + k*0.75, p[2] - 0.6 - k*0.5];
         _spaceBranchGroup.add(glowTube([p, tip], 0.035, '#7d93b8', 0.55, 10));
         const bud = nodeOrb('#8fa3c8', 0.24);
         bud.position.set(tip[0], tip[1], tip[2]);
         _spaceBranchGroup.add(bud);
+        if (!firstTip) firstTip = tip;
         count++;
       }
+    }
+    if (firstTip){
+      spaceAddLabel(_spaceBranchGroup, '未选之路', '#a8b8d8',
+        [firstTip[0] - 1.2, firstTip[1] + 1.0, firstTip[2]], {worldHeight: 1.15});
     }
     window.__cockpitSpace.branches = count;
   }
@@ -10559,6 +10636,27 @@ init();
     },
     get arrivalBeamOn() { return !!_arrivalBeam; },
     get panHoldUntil() { return _panHoldUntil; },
+    // v0.9.65 · 空间视图诊断：3D 路牌文本与可见环体（定位干扰物件）
+    get spaceLabels(){
+      const out = [];
+      [_replayGroup, _spaceBranchGroup].forEach(g => {
+        if (g) g.traverse(o => { if (o.isSprite && o.userData.text) out.push(o.userData.text); });
+      });
+      return out;
+    },
+    get spaceSceneDump(){
+      const out = [];
+      scene.traverse(o => {
+        if (!o.visible || !o.geometry) return;
+        if (o.geometry.type === 'TorusGeometry' || o.geometry.type === 'RingGeometry'){
+          const wp = new THREE.Vector3(); o.getWorldPosition(wp);
+          out.push({t:o.geometry.type, pos:wp.toArray().map(v=>+v.toFixed(1)),
+                    col:o.material&&o.material.color?'#'+o.material.color.getHexString():'',
+                    r:o.geometry.parameters&&o.geometry.parameters.radius});
+        }
+      });
+      return out;
+    },
     get camPan() { return cam.pan.toArray(); },
     // v0.9.15 推演凭据读数：两批路牌各自的来源与数值
     get forecastProof() {

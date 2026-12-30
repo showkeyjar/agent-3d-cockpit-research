@@ -113,8 +113,9 @@ def open_standalone_window() -> bool:
     chrome = next((p for p in CHROME_CANDIDATES if Path(p).is_file()), None)
     if not chrome:
         return False
-    # v0.9.64 · 默认 3D 空间视图（?space=1）：三轨/视野亮带/未选之路分叉/当前焦点全在 3D，
-    # 零文字面板；旧视图 ?brief=0、文字一屏 ?brief=1 均保留。
+    # v0.9.65 · 默认 3D 空间视图（?space=1）：左=过去右=此刻，三层高度分轨+视野起点竖线+
+    # 未选之路灰分叉+当前提问光环，图元旁只贴 2~4 字语义锚点，零文字面板；
+    # 旧视图 ?brief=0、文字一屏 ?brief=1 均保留。
     url = BASE + "/?stream=auto&tail=6&tools=2&space=1&standalone=1"
     args = [
         chrome,
@@ -166,7 +167,7 @@ def main() -> int:
                 pass
         else:
             print("      已启动独立窗口（隔离 profile，关掉日常 Chrome 不影响它）。")
-            print("      默认纯 3D 空间视图，每 1.5s 跟随真实对话流；无文字面板。")
+            print("      默认 3D 空间视图（三轨+视野起点+未选之路+此刻提问），每 1.5s 跟随真实对话流；无文字面板。")
     else:
         print(f"[3/3] 打开驾驶舱: {BASE}/")
         try:

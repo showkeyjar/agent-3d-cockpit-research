@@ -1,5 +1,5 @@
-// v0.9.64 · 3D 空间视图回归：3D 为主、零文字面板、真实流联动、未选之路分叉同源、
-// 旧视图与 brief 视图不受影响。
+// v0.9.64/65 · 3D 空间视图回归：3D 为主、零文字面板、3D 内嵌最少语义锚点、
+// 真实流联动、未选之路分叉同源、机位不变量、旧视图与 brief 视图不受影响。
 const { chromium } = require('C:/Users/smith/WorkBuddy/2026-11-03-19-18-08/agent-3d-cockpit/node_modules/playwright-core');
 const { resolveChromePath } = require('D:/code/ai/agent-3d-cockpit-research/prototype/chrome_helper.js');
 
@@ -53,6 +53,18 @@ function ok(name, cond, extra){
   ok('未选之路侧枝与真实决策同源', state.branches === expectedNot && expectedNot > 0,
      state.branches + ' vs ' + expectedNot + ' (window=' + intentCount + ')');
   ok('机位仍守轨道不变量', Math.abs(state.anchor + Math.PI/2) < 1e-6, String(state.anchor));
+
+  // 3b) v0.9.65 · 3D 内嵌最少可读锚点（无侧栏文字面板），「此刻」与真实提问同源
+  const labels = await p.evaluate(() => window.__cockpit.spaceLabels || []);
+  const need = ['提问', '工具', '回答', '视野起点', '未选之路'];
+  ok('3D 语义锚点齐备', need.every(x => labels.includes(x)), JSON.stringify(labels));
+  const lastQ = await p.evaluate(() => {
+    const rs = window.__cockpitReplay.state.runs;
+    const q = rs.slice().reverse().find(r => r.kind === 'intent');
+    return q && q.context ? String(q.context).replace(/\s+/g, ' ').slice(0, 12) : '';
+  });
+  ok('此刻锚点与真实提问同源', labels.some(t => t.startsWith('此刻') && (!lastQ || t.includes(lastQ))),
+     JSON.stringify({ labels, lastQ }));
 
   // 4) 旧视图与 brief 视图不受影响
   await p.goto(BASE + '/?stream=auto&map=1&tail=6&tools=2&brief=0', { waitUntil: 'domcontentloaded' });
