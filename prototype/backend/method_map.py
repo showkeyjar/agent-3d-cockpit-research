@@ -217,39 +217,12 @@ def _stage_for_round(seq, text, calls, decisions, prev_stage):
     return prev_stage
 
 
-def project(jsonl_path, tail_intents=6):
-    """投影成方法地图：{schema, note, stages, toolSpectrum, activeStage, stats}。"""
-    rows = load_rows(jsonl_path)
-    results = {}
-    calls = []
-    for r in rows:
-        if r.get("type") == "function_call_result" and r.get("callId"):
-            results[r["callId"]] = r
-        if r.get("type") == "function_call" and str(r.get("name", "")) != "AskUserQuestion":
-            calls.append({"ts": r.get("timestamp", 0) or 0, "name": str(r.get("name", "")),
-                          "arguments": r.get("arguments", {})})
-
-    intents = _split_rounds(rows)
-    intent_ts = [it["ts"] for it in intents]
-    decisions = _decisions(rows, results, intent_ts)
-    total = len(intents)
+def _assemble(rounds, decisions, tail_intents):
+    """把已按真实轮次切好的 rounds 装配成 method-map@1（唯一装配核心，不编造）。"""
+    total = len(rounds)
     in_view_from = max(1, total - tail_intents + 1) if total else 1
-
-    rounds = []
-    prev_stage = "diagnose"
-    for k, it in enumerate(intents, start=1):
-        t0 = it["ts"]
-        t1 = intent_ts[k] if k < len(intent_ts) else float("inf")
-        rd_calls = [c for c in calls if t0 <= c["ts"] < t1]
-        rd_decs = [d for d in decisions if d["round"] == k]
-        stage = _stage_for_round(k, it["text"], rd_calls, rd_decs, prev_stage)
-        prev_stage = stage
-        rounds.append({
-            "seq": k, "ts": t0, "text": it["text"], "inView": k >= in_view_from,
-            "stage": stage, "calls": rd_calls, "decisions": rd_decs,
-            "signals": _signals_for_round(it["text"], rd_calls, rd_decs),
-            "toolCount": len(rd_calls),
-        })
+    for rd in rounds:
+        rd["inView"] = rd["seq"] >= in_view_from
 
     # 合并相邻同阶段成连续阶段段落
     groups = []
@@ -316,10 +289,100 @@ def project(jsonl_path, tail_intents=6):
             "stages": len(stages),
             "decisions": len(decisions),
             "roadsNotTaken": sum(len(d["rejected"]) for d in decisions),
-            "toolCalls": len(calls),
+            "toolCalls": sum(len(r["calls"]) for r in rounds),
             "inViewFrom": in_view_from,
         },
     }
+
+
+def project(jsonl_path, tail_intents=6):
+    """WorkBuddy 真实会话日志 → method-map@1（与 ICE/Pi 推流同源同判据）。"""
+    rows = load_rows(jsonl_path)
+    results = {}
+    calls = []
+    for r in rows:
+        if r.get("type") == "function_call_result" and r.get("callId"):
+            results[r["callId"]] = r
+        if r.get("type") == "function_call" and str(r.get("name", "")) != "AskUserQuestion":
+            calls.append({"ts": r.get("timestamp", 0) or 0, "name": str(r.get("name", "")),
+                          "arguments": r.get("arguments", {})})
+
+    intents = _split_rounds(rows)
+    intent_ts = [it["ts"] for it in intents]
+    decisions = _decisions(rows, results, intent_ts)
+
+    rounds = []
+    prev_stage = "diagnose"
+    for k, it in enumerate(intents, start=1):
+        t0 = it["ts"]
+        t1 = intent_ts[k] if k < len(intent_ts) else float("inf")
+        rd_calls = [c for c in calls if t0 <= c["ts"] < t1]
+        rd_decs = [d for d in decisions if d["round"] == k]
+        stage = _stage_for_round(k, it["text"], rd_calls, rd_decs, prev_stage)
+        prev_stage = stage
+        rounds.append({
+            "seq": k, "ts": t0, "text": it["text"], "inView": True,
+            "stage": stage, "calls": rd_calls, "decisions": rd_decs,
+            "signals": _signals_for_round(it["text"], rd_calls, rd_decs),
+            "toolCount": len(rd_calls),
+        })
+    return _assemble(rounds, decisions, tail_intents)
+
+
+def project_runs(runs, tail_intents=6):
+    """ICE Pi 客户端推来的真实对话事件 → 同一 method-map@1。
+
+    输入为 agent-3d-cockpit/runs@1 形态的 runs 列表（kind=intent/tool/answer 或 Q/T/A）：
+    - 用户提问文本 = 主信号；工具名/命令 = 辅信号；助手回答不冒充用户提问；
+    - 逐轮按 seq 排序切分，与 project() 共用 _stage_for_round / _signals_for_round / _assemble；
+    - Pi 侧没有结构化 AskUserQuestion 结果，因此 decisions / crossroads 恒为空（不编造）。
+    """
+    if not isinstance(runs, list):
+        return _assemble([], [], tail_intents)
+    norm = []
+    for i, r in enumerate(runs):
+        if not isinstance(r, dict):
+            continue
+        kind = str(r.get("kind") or "").lower()
+        if kind in ("q", "intent"):
+            kind = "intent"
+        elif kind in ("t", "tool"):
+            kind = "tool"
+        elif kind in ("a", "answer"):
+            kind = "answer"
+        else:
+            continue
+        try:
+            seq = int(r.get("seq", i + 1))
+        except (TypeError, ValueError):
+            seq = i + 1
+        ctx = str(r.get("context") or "").strip()
+        out = raw_output_text(r.get("output"))
+        norm.append({"seq": seq, "kind": kind, "text": ctx, "output": out})
+    norm.sort(key=lambda x: x["seq"])
+
+    intents = [r for r in norm if r["kind"] == "intent"]
+    intent_ts = [r["seq"] for r in intents]
+    calls = [{"ts": r["seq"], "name": r["text"] or "tool",
+              "arguments": {"command": r["text"]}} for r in norm if r["kind"] == "tool"]
+    decisions = []
+
+    rounds = []
+    prev_stage = "diagnose"
+    for k, it in enumerate(intents, start=1):
+        t0, t1 = it["seq"], (intent_ts[k] if k < len(intent_ts) else float("inf"))
+        rd_calls = [c for c in calls if t0 <= c["ts"] < t1]
+        stage = _stage_for_round(k, it["text"], rd_calls, decisions, prev_stage)
+        prev_stage = stage
+        rounds.append({
+            "seq": k, "ts": t0, "text": it["text"], "inView": True,
+            "stage": stage, "calls": rd_calls, "decisions": [],
+            "signals": _signals_for_round(it["text"], rd_calls, decisions),
+            "toolCount": len(rd_calls),
+        })
+    d = _assemble(rounds, decisions, tail_intents)
+    d["source"] = "ice-pi-runs"
+    return d
 
 
 def resolve_session_path(name, projects_dir=DEFAULT_PROJECTS_DIR,

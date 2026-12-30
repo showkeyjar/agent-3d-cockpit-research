@@ -182,6 +182,46 @@ class MethodMapTest(unittest.TestCase):
         self.assertGreater(d["stats"]["roadsNotTaken"], 0)
         self.assertTrue(any(s["crossroads"] for s in d["stages"]))
 
+    def test_pi_runs_use_same_projector_without_fabrication(self):
+        """v0.9.71 · ICE Pi 推流与 WorkBuddy 会话共用同一判据，不冒充回答文本、不编造决策。"""
+        runs = [
+            {"seq": 1, "kind": "intent", "context": "为什么这个界面用不起来"},
+            {"seq": 2, "kind": "tool", "context": "curl -s http://127.0.0.1:8770/api/health"},
+            {"seq": 3, "kind": "answer", "output": "把可视化往思维方法和做事方法上靠"},
+            {"seq": 4, "kind": "intent", "context": "操作上一定也要足够简单"},
+            {"seq": 5, "kind": "tool", "context": "test_space_view.js"},
+        ]
+        d = mm.project_runs(runs, tail_intents=6)
+        self.assertEqual(d["schema"], "agent-3d-cockpit/method-map@1")
+        self.assertEqual(d["source"], "ice-pi-runs")
+        self.assertEqual(d["stats"]["intentRounds"], 2)
+        self.assertEqual(d["stats"]["toolCalls"], 2)
+        self.assertEqual(d["stats"]["decisions"], 0)
+        self.assertEqual(d["stats"]["roadsNotTaken"], 0)
+        # 回答文本不冒充用户提问（否则会凭空多出「方法显影」工具）
+        self.assertNotIn("显影", [t["name"] for t in d["toolSpectrum"]])
+        self.assertIn("归因", [t["name"] for t in d["toolSpectrum"]])
+        self.assertIn("验证", [t["name"] for t in d["toolSpectrum"]])
+        for s in d["stages"]:
+            for t in s["tools"]:
+                self.assertTrue(set(t["evidenceSeqs"]) <= {1, 2})
+        # 与 WorkBuddy 投影同构：同一套阶段定义与字段
+        wb = self.project([msg_user("为什么这个界面用不起来", 1)])
+        self.assertEqual(set(d["stages"][0]), set(wb["stages"][0]))
+
+    def test_pi_runs_empty_or_qta_aliases(self):
+        d0 = mm.project_runs([], tail_intents=6)
+        self.assertEqual(d0["stages"], [])
+        self.assertEqual(d0["activeStage"], 0)
+        d = mm.project_runs([
+            {"seq": 1, "kind": "Q", "context": "归因：为什么用不起来"},
+            {"seq": 2, "kind": "T", "context": "test_space_view.js"},
+            {"seq": 3, "kind": "A", "output": "已完成"},
+        ])
+        self.assertEqual(d["stats"]["toolCalls"], 1)
+        self.assertEqual(d["stats"]["intentRounds"], 1)
+        self.assertTrue(d["stages"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

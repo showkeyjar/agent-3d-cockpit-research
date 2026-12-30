@@ -473,6 +473,8 @@
   #tmPanel .mp-empty{color:var(--muted);font-size:11px;padding:16px 4px;text-align:center;}
   /* v0.9.69 · 操作极简：方法地图模式只留「点节点看证据」，旧视图胶囊与按钮阵列退出 */
   body.method-mode #progressHud, body.method-mode #cameraHud, body.method-mode #emptyState,
+  body.method-mode #inputBar, body.method-mode #legend, body.method-mode #nowBar,
+  body.method-mode #cardContainer, body.method-mode #explainCard, body.method-mode #toast,
   body.method-mode #headbar #histBtn, body.method-mode #headbar #timelineBtn,
   body.method-mode #headbar #decisionBtn, body.method-mode #headbar #modelBtn,
   body.method-mode #headbar #dock3dBtn, body.method-mode #headbar #replayDropBtn,
@@ -1604,7 +1606,7 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   else if (p.get('brief') === '1') document.body.classList.add('brief-mode');
   // v0.9.69 · 方法地图模式（?stream= 且非 method=0）：旧视图胶囊与按钮阵列退出，
   // 只留 3D 谱系 + 点节点看证据
-  else if ((p.get('stream') || '') && p.get('method') !== '0')
+  else if (((p.get('stream') || '') || p.get('ice') === '1') && p.get('method') !== '0')
     document.body.classList.add('method-mode');
 })();
 </script>
@@ -9312,6 +9314,9 @@ const SPACE_MODE = new URLSearchParams(location.search).get('space') === '1';
 // v0.9.67 · 3D 主视图默认升到「阶段 × 工具谱系」：真实对话流不再画 Q/T/A 事件球带。
 // ?method=0 可回退旧事件球带（仅对照用）；?space=1 仍是零侧栏纯 3D 版同一地图。
 const METHOD_MAIN = new URLSearchParams(location.search).get('method') !== '0';
+// v0.9.71 · ICE Pi 客户端嵌入模式（?ice=1）：3D 方法地图只由 Pi 推来的真实对话事件驱动，
+// 不轮询 WorkBuddy 会话流，避免两个宿主的数据混源。
+const ICE_MODE = new URLSearchParams(location.search).get('ice') === '1';
 const METHOD_3D = SPACE_MODE || METHOD_MAIN;
 const _spaceFocus = METHOD_3D ? new THREE.Vector3(0, 2.2, -20) : null;
 function replayParsePayload(text){
@@ -10147,12 +10152,13 @@ function bootReplayUI(){
   // URL ?stream=<sessionId> 真实对话流联动：轮询 WorkBuddy 会话日志投影（v0.9.59，全自动）
   const qAll = new URLSearchParams(location.search);
   const st = qAll.get('stream');
-  if (st && !qAll.get('runs') && !rf){
+  if (st && !qAll.get('runs') && !rf && !ICE_MODE){
     startSessionStream(st, Number(qAll.get('tail'))||6, qAll.get('tools')==null?4:Number(qAll.get('tools')));
   }
   // v0.9.61/69 · 思考地图：方法地图模式默认启用（不必再记 ?map=1），
   // 替代流水账面板，3D 场景仍随 stream 联动；?map=0 可显式回到账本回放。
-  if (MAP_MODE && qAll.get('report') !== '1'){
+  // ICE_MODE 下 Pi 侧没有 WorkBuddy 会话 jsonl，不启动这条轮询以免混源。
+  if (MAP_MODE && qAll.get('report') !== '1' && !ICE_MODE){
     const mapName = (st && st !== 'auto') ? st : 'auto';
     // 隐藏流水账面板，交给地图面板（3D 节点照常长，只是不显示旧面板）
     document.getElementById('replayPanel')?.classList.remove('show');
@@ -10251,6 +10257,12 @@ function bootReplayUI(){
       try { lhost = new URL(event.origin).hostname; } catch (e) { return; }
       if (['127.0.0.1', 'localhost', '::1'].indexOf(lhost) < 0) return;
       const liveRuns = Array.isArray(data.runs) ? data.runs : [];
+      if (typeof METHOD_3D !== 'undefined' && METHOD_3D && typeof ICE_MODE !== 'undefined' && ICE_MODE){
+        // v0.9.71 · ICE Pi 对话 → 同一方法地图（阶段 × 工具谱系），不画旧 Q/T/A 球带
+        if (typeof window.__cockpitIceApply === 'function') window.__cockpitIceApply(liveRuns);
+        window.__cockpitLiveRuns = { count: liveRuns.length, at: Date.now() };
+        return;
+      }
       try {
         if (!liveRuns.length){
           if (REPLAY.active){ clearReplayNodes(); REPLAY.active = false; REPLAY.runs = []; REPLAY.kept = []; REPLAY.realSeqs = []; }
@@ -10638,28 +10650,48 @@ init();
     const url = 'http://127.0.0.1:8770/api/method-map/' + encodeURIComponent(name) + '?tail=6';
     window.__cockpitSpace = { active:true, branches:0 };
     window.__cockpitMethod = { active:true, stages:0, activeStage:0, activeTools:[], branches:0,
-      stageNames:[], labels:[], toolNames:[], pickables:0, selected:null };
+      stageNames:[], labels:[], toolNames:[], pickables:0, selected:null,
+      source: ICE_MODE ? 'ice-pi-runs' : 'workbuddy-session', updates:0 };
     let lastSig = '', ticks = 0, updates = 0;
+    function applyMap(d){
+      const src = window.__cockpitMethod.source;
+      window.__cockpitMethod.ticks = ticks;
+      window.__cockpitMethod.lastSync = Date.now();
+      const sig = JSON.stringify([d.activeStage, d.activeTools, d.stats,
+        (d.stages || []).map(s => [s.index, s.name, s.seqFrom, s.seqTo,
+          (s.tools || []).map(t => t.name), (s.crossroads || []).length])]);
+      if (sig === lastSig) return false;
+      lastSig = sig; updates++;
+      renderMethodMap(d);
+      window.__cockpitMethod.updates = updates;
+      window.__cockpitMethod.ticks = ticks;
+      window.__cockpitMethod.lastSync = Date.now();
+      window.__cockpitMethod.source = d.source || src;
+      return true;
+    }
+    // v0.9.71 · ICE Pi 客户端：真实对话事件经 /api/method-map/runs 走同一投影器
+    window.__cockpitIceApply = (runs) => {
+      if (!ICE_MODE) return;
+      fetch('http://127.0.0.1:8770/api/method-map/runs?tail=6', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({runs: runs || []}),
+      }).then(r => r.ok ? r.json() : null)
+        .then(d => { if (d && d.ok) applyMap(d); })
+        .catch(() => {});
+    };
+    if (ICE_MODE) return;   // 只由 Pi 推流驱动，不轮询 WorkBuddy auto 会话
     const tick = () => {
       ticks++;
       fetch(url, {cache:'no-store'})
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(d => {
-          if (d.ok === false) return;
-          window.__cockpitMethod.ticks = ticks;
-          window.__cockpitMethod.lastSync = Date.now();
-          const sig = JSON.stringify([d.activeStage, d.activeTools, d.stats,
-            (d.stages || []).map(s => [s.index, s.name, s.seqFrom, s.seqTo,
-              (s.tools || []).map(t => t.name), (s.crossroads || []).length])]);
-          if (sig !== lastSig){ lastSig = sig; updates++; window.__cockpitMethod.updates = updates; renderMethodMap(d); }
-        })
+        .then(d => { if (d.ok !== false) applyMap(d); })
         .catch(() => {});
     };
     tick();
     setInterval(tick, 1500);
   }
-  // v0.9.67 · 默认主视图（真实对话流）与零文字 space 模式共用同一 3D 方法地图
-  if (SPACE_MODE || (METHOD_MAIN && new URLSearchParams(location.search).get('stream'))) bootSpace();
+  // v0.9.67 · 默认主视图（真实对话流）、零文字 space 模式与 ICE Pi 嵌入共用同一 3D 方法地图
+  if (SPACE_MODE || ICE_MODE || (METHOD_MAIN && new URLSearchParams(location.search).get('stream'))) bootSpace();
 
   /* ─────────────────────────────────────────────
      v0.9.63 · 一屏「此刻」（?brief=1）

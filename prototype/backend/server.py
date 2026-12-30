@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -481,6 +481,31 @@ async def method_map(name: str, tail: int = 6):
         return JSONResponse(payload, headers={"Cache-Control": "no-store"})
     except Exception as e:
         return JSONResponse({"ok": False, "error": "project failed: " + str(e)}, status_code=500)
+
+
+# ── v0.9.71 · ICE Pi 客户端推流 → 同一方法地图投影（只读、不落盘）──────────
+# Pi 控制台把真实对话事件经 postMessage 送到 8770 前端，前端再投影成 method-map@1；
+# 这里复用 method_map.project_runs 与 WorkBuddy 会话投影完全同源同判据。
+@app.post("/api/method-map/runs")
+async def method_map_from_runs(request: Request, tail: int = 6):
+    try:
+        from method_map import project_runs as project_method_runs
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "projector unavailable: " + str(e)}, status_code=500)
+    body = await request.body()
+    if len(body) > 2 * 1024 * 1024:
+        return JSONResponse({"ok": False, "error": "payload too large"}, status_code=413)
+    try:
+        data = json.loads(body.decode("utf-8"))
+        runs = data if isinstance(data, list) else (data.get("runs") if isinstance(data, dict) else None)
+        if not isinstance(runs, list):
+            return JSONResponse({"ok": False, "error": "runs array required"}, status_code=400)
+        tail = max(1, min(12, tail))
+        payload = project_method_runs(runs, tail_intents=tail)
+        payload["ok"] = True
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "project failed: " + str(e)}, status_code=400)
 
 
 # ── P3 · 统一只读载荷 progress-report@1（只读）────────────────────────────
