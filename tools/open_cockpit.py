@@ -113,8 +113,9 @@ def open_standalone_window() -> bool:
     chrome = next((p for p in CHROME_CANDIDATES if Path(p).is_file()), None)
     if not chrome:
         return False
-    # v0.9.65 · 默认 3D 空间视图（?space=1）：左=过去右=此刻，三层高度分轨+视野起点竖线+
-    # 未选之路灰分叉+当前提问光环，图元旁只贴 2~4 字语义锚点，零文字面板；
+    # v0.9.66 · 默认 3D 方法地图（?space=1）：左=过去右=此刻、逐级抬升=阶段推进；
+    # 阶段站台 + 实际用到的思维工具（每枚带真实证据轮次）+ 视野起点 + 未选之路灰分叉 +
+    # 「此刻 · 当前工具」，3D 内嵌 2~4 字路牌、零侧栏文字面板；
     # 旧视图 ?brief=0、文字一屏 ?brief=1 均保留。
     url = BASE + "/?stream=auto&tail=6&tools=2&space=1&standalone=1"
     args = [

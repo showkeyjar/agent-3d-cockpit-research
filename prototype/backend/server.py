@@ -456,6 +456,33 @@ async def thought_map(name: str, tail: int = 6):
         return JSONResponse({"ok": False, "error": "project failed: " + str(e)}, status_code=500)
 
 
+# ── v0.9.66 · 方法地图投影（只读）────────────────────────────────────────
+# ?space=1 轮询本路由：WorkBuddy 会话 jsonl → 思维工具 × 阶段（每枚带证据轮次）。
+# 与 thought-map 同数据源、同白名单；规则显式确定性，不调用 LLM、不编造。
+@app.get("/api/method-map/{name}")
+async def method_map(name: str, tail: int = 6):
+    import asyncio
+    try:
+        from method_map import resolve_session_path, project as project_method_map
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "projector unavailable: " + str(e)}, status_code=500)
+    try:
+        fp = resolve_session_path(name)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    if not fp.is_file():
+        return JSONResponse({"ok": False, "error": "session not found"}, status_code=404)
+    tail = max(1, min(12, tail))
+    try:
+        payload = await asyncio.to_thread(project_method_map, fp, tail_intents=tail)
+        payload["ok"] = True
+        payload["session"] = name
+        payload["sessionFile"] = fp.stem
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "project failed: " + str(e)}, status_code=500)
+
+
 # ── P3 · 统一只读载荷 progress-report@1（只读）────────────────────────────
 # ?report=1 / ICE 控制台 iframe 与 MCP session_report_auto 消费同一份载荷：
 # 决策数、未选之路数、视野内/掉出数均由 progress_core.build_report 唯一派生。

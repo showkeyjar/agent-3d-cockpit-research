@@ -1,5 +1,5 @@
-// v0.9.64/65 · 3D 空间视图回归：3D 为主、零文字面板、3D 内嵌最少语义锚点、
-// 真实流联动、未选之路分叉同源、机位不变量、旧视图与 brief 视图不受影响。
+// v0.9.66 · 3D 方法地图回归：思维工具 × 阶段、真实会话同源、零侧栏文字面板、
+// 机位不变量、心跳、旧视图与 brief 视图不受影响。
 const { chromium } = require('C:/Users/smith/WorkBuddy/2026-11-03-19-18-08/agent-3d-cockpit/node_modules/playwright-core');
 const { resolveChromePath } = require('D:/code/ai/agent-3d-cockpit-research/prototype/chrome_helper.js');
 
@@ -16,10 +16,12 @@ function ok(name, cond, extra){
   const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
   const errs = [];
   p.on('pageerror', e => errs.push(e.message));
-  const map = await (await fetch(BASE + '/api/thought-map/auto?tail=6')).json();
+  const map = await (await fetch(BASE + '/api/method-map/auto?tail=6')).json();
+  ok('后端方法地图可用', map.ok === true && map.schema === 'agent-3d-cockpit/method-map@1'
+     && Array.isArray(map.stages) && map.stages.length > 0);
 
   await p.goto(SPACE, { waitUntil: 'domcontentloaded' });
-  await p.waitForFunction(() => window.__cockpitSpace && window.__cockpitSpace.branches > 0, null, { timeout: 15000 });
+  await p.waitForFunction(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0, null, { timeout: 15000 });
 
   // 1) 零可见文字：满屏只留 3D 图形与一个静默联动点
   const text = (await p.evaluate(() => document.body.innerText)).trim();
@@ -39,34 +41,43 @@ function ok(name, cond, extra){
   }));
   ok('3D 主舞台可见', vis.scene !== 'hidden' && vis.dot === 'block' && vis.bodyClass.includes('space-mode'), JSON.stringify(vis));
 
-  // 3) 真实流联动 + 未选之路分叉同源
-  const state = await p.evaluate(() => ({
-    runs: window.__cockpitReplay.state.runs.length,
-    branches: window.__cockpitSpace.branches,
+  // 3) 阶段与思维工具与后端逐项同源（不编造、不重算）
+  const st = await p.evaluate(() => ({
+    method: window.__cockpitMethod,
+    labels: window.__cockpit.spaceLabels || [],
     anchor: window.__cockpit.camAnchorYaw,
+    runs: window.__cockpitReplay.state.runs.length,
   }));
-  ok('真实流节点已上屏', state.runs > 0, JSON.stringify(state));
-  // 3D 只画可见意图轮，侧枝取最近 N 个决策按时间对齐，期望值按同一窗口计算
-  const intentCount = await p.evaluate(() => window.__cockpitReplay.state.runs.filter(r => r.kind === 'intent').length);
-  const expectedNot = (map.decisions || []).slice(-intentCount)
-    .reduce((s,d) => s + Math.min(3, (d.options||[]).filter(o => o.chosen === false).length), 0);
-  ok('未选之路侧枝与真实决策同源', state.branches === expectedNot && expectedNot > 0,
-     state.branches + ' vs ' + expectedNot + ' (window=' + intentCount + ')');
-  ok('机位仍守轨道不变量', Math.abs(state.anchor + Math.PI/2) < 1e-6, String(state.anchor));
+  ok('真实流已载入', st.runs > 0, String(st.runs));
+  ok('阶段顺序与后端一致', JSON.stringify(st.method.stageNames) === JSON.stringify(map.stages.map(s => s.name)),
+     JSON.stringify(st.method.stageNames));
+  ok('阶段数/当前阶段与后端一致', st.method.stages === map.stages.length && st.method.activeStage === map.activeStage,
+     JSON.stringify([st.method.stages, st.method.activeStage, map.stages.length, map.activeStage]));
+  ok('当前思维工具与后端一致', JSON.stringify(st.method.activeTools) === JSON.stringify(map.activeTools),
+     JSON.stringify([st.method.activeTools, map.activeTools]));
+  ok('未选之路数与真实决策同源', st.method.branches === map.stats.roadsNotTaken && map.stats.roadsNotTaken > 0,
+     st.method.branches + ' vs ' + map.stats.roadsNotTaken);
+  ok('机位仍守轨道不变量', Math.abs(st.anchor + Math.PI/2) < 1e-6, String(st.anchor));
 
-  // 3b) v0.9.65 · 3D 内嵌最少可读锚点（无侧栏文字面板），「此刻」与真实提问同源
-  const labels = await p.evaluate(() => window.__cockpit.spaceLabels || []);
-  const need = ['提问', '工具', '回答', '视野起点', '未选之路'];
-  ok('3D 语义锚点齐备', need.every(x => labels.includes(x)), JSON.stringify(labels));
-  const lastQ = await p.evaluate(() => {
-    const rs = window.__cockpitReplay.state.runs;
-    const q = rs.slice().reverse().find(r => r.kind === 'intent');
-    return q && q.context ? String(q.context).replace(/\s+/g, ' ').slice(0, 12) : '';
-  });
-  ok('此刻锚点与真实提问同源', labels.some(t => t.startsWith('此刻') && (!lastQ || t.includes(lastQ))),
-     JSON.stringify({ labels, lastQ }));
+  // 4) 3D 内嵌路牌：阶段名 + 视野起点 + 未选之路 + 此刻（与真实主信号同源）
+  const need = map.stages.map(s => s.name).concat(['视野起点', '未选之路']);
+  ok('3D 阶段与锚点齐备', need.every(x => st.labels.includes(x)), JSON.stringify(st.labels));
+  const nowTool = (map.activeTools || []).slice(-1)[0] || '显影';
+  ok('此刻锚点与当前思维工具同源', st.labels.includes('此刻 · ' + nowTool),
+     JSON.stringify({ nowTool, labels: st.labels }));
+  const usedToolNames = new Set((map.toolSpectrum || []).map(t => t.name));
+  const toolLabels = st.labels.filter(x => usedToolNames.has(x));
+  ok('工具路牌全部来自真实工具谱系', toolLabels.length >= 3 && toolLabels.every(x => usedToolNames.has(x)),
+     JSON.stringify(toolLabels));
 
-  // 4) 旧视图与 brief 视图不受影响
+  // 5) 持续跟随心跳：轮询计数递增，无变化时不重绘
+  const t0 = st.method.ticks || 0, u0 = st.method.updates || 0;
+  await p.waitForTimeout(2000);
+  const st2 = await p.evaluate(() => window.__cockpitMethod);
+  ok('持续跟随心跳有效', (st2.ticks || 0) > t0, JSON.stringify([t0, st2.ticks]));
+  ok('无变化不重绘', (st2.updates || 0) === u0, JSON.stringify([u0, st2.updates]));
+
+  // 6) 旧视图与 brief 视图不受影响
   await p.goto(BASE + '/?stream=auto&map=1&tail=6&tools=2&brief=0', { waitUntil: 'domcontentloaded' });
   await p.waitForTimeout(1200);
   const legacy = await p.evaluate(() => ({

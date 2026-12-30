@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""方法地图投影器：把 WorkBuddy 真实会话日志投影成「思维工具 × 阶段」。
+
+与 thought_map.py / session_stream.py 同数据源、同白名单、同只读纪律。
+增益点不是「发生了什么」，而是用户没明说但一直在用的思维动作：
+- 归因 / 拆解 / 收敛 / 构造 / 验证 / 固化 / 纠偏 / 显影 等最短工具名；
+- 五个阶段按真实轮次聚合，每阶段标出实际用到的工具与证据轮次；
+- 未选之路（被否的判据/路径）从对应阶段分叉，与 decisions 同源。
+
+规则全部显式、确定性、可回溯；不调用 LLM，不猜测，不做价值判断。
+"""
+import bisect
+import json
+import re
+from pathlib import Path
+
+DEFAULT_PROJECTS_DIR = "C:/Users/smith/.workbuddy/projects"
+SESSION_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+
+# 思维工具规则：(id, 名, 一句话, 提问关键词, 工具名片段, 命令关键词)
+# 文本命中记为 text 证据；工具命中记为 call 证据。都带真实轮次。
+TOOL_RULES = [
+    ("diagnose", "归因", "先定位断链再动手",
+     r"原因|为什么|诊断|用不起来|不行|失败|断链|卡在哪",
+     (), r"探活|--help|--selfcheck|git status|curl -s"),
+    ("decompose", "拆解", "把大问题拆成阶段",
+     r"设计|解决思路|方案|阶段|步骤|P0|P1|P\d+",
+     (), r""),
+    ("converge", "收敛", "在候选中挑最小切口",
+     r"先修|先做|先跑|优先", ("AskUserQuestion",), r""),
+    ("build", "构造", "把方案落成实现",
+     r"改|补上|替换|实现", ("Edit", "Write", "MultiEdit"), r""),
+    ("verify", "验证", "用真实运行检验",
+     r"单测|回归|跑完|核验|测", ("test_", "verify", "pytest"), r"test_|pytest|verify|py_compile"),
+    ("commit", "固化", "提交并推送成果",
+     r"提交|推送", (), r"git\s+commit|git\s+push"),
+    ("reframe", "纠偏", "推翻判据、夹逼边界",
+     r"不要|别把|并不是|不是要|太抽象|看不懂|更不想|连基本展示|入不了眼", (), r""),
+    ("reflect", "显影", "把怎么想本身变成对象",
+     r"思维|方法|不自觉|是不是把|往.*上靠|感知到", (), r""),
+]
+
+STAGE_DEFS = [
+    ("diagnose", "归因", "先定位断链，再动手"),
+    ("converge", "收敛", "在候选中挑最小切口"),
+    ("build", "装置化", "构造 → 验证 → 固化，逐层推进"),
+    ("reframe", "纠偏", "推翻判据，用否定夹逼边界"),
+    ("reflect", "方法显影", "把「怎么想」本身变成对象"),
+]
+STAGE_BY_ID = {s[0]: s for s in STAGE_DEFS}
+
+# 阶段判定：按轮次主信号切换；未命中则沿用上一阶段。
+# 顺序有意：reflect > reframe > converge(有决策) > diagnose(首轮/重取证) > build(有构造/验证/固化)
+_REFLECT_RE = re.compile(r"思维|方法|不自觉|是不是把|往.*上靠|感知到")
+_REFRAME_RE = re.compile(r"不要|别把|并不是|不是要|太抽象|看不懂|更不想|连基本展示|入不了眼|还是用不起来|感觉还是用不起来")
+_DIAGNOSE_RE = re.compile(r"原因|为什么|诊断|断链|卡在哪|分析原因")
+_BUILD_CALL = ("Edit", "Write", "MultiEdit", "test_", "verify", "pytest")
+
+
+def extract_user_query(content):
+    parts = []
+    if isinstance(content, list):
+        for x in content:
+            if isinstance(x, dict) and x.get("type") in ("input_text", "text"):
+                parts.append(x.get("text", ""))
+    elif isinstance(content, str):
+        parts = [content]
+    s = "\n".join(parts)
+    m = re.findall(r"<user_query>(.*?)</user_query>", s, flags=re.S)
+    return m[-1].strip() if m else None
+
+
+def load_rows(jsonl_path):
+    rows = []
+    with open(jsonl_path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rows.append(json.loads(line))
+            except Exception:
+                continue
+    return rows
+
+
+def parse_args(raw):
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str):
+        try:
+            d = json.loads(raw)
+            return d if isinstance(d, dict) else {}
+        except Exception:
+            return {}
+    return {}
+
+
+def raw_output_text(output):
+    if isinstance(output, dict):
+        return str(output.get("text", ""))
+    if isinstance(output, str):
+        return output
+    if isinstance(output, list):
+        return "\n".join(str(x.get("text", "")) for x in output
+                         if isinstance(x, dict) and x.get("type") in ("text", "output_text"))
+    return ""
+
+
+def parse_choice_text(text):
+    out = []
+    for line in str(text or "").splitlines():
+        if "→" not in line:
+            continue
+        q, chosen = line.split("→", 1)
+        parts = re.split(r"[,，]", chosen)
+        out.append((q.strip().lstrip("·").strip(), [p.strip() for p in parts if p.strip()]))
+    return out
+
+
+def _match_question(question, parsed):
+    for q, choices in parsed:
+        if q == question or question in q or q in question:
+            return choices
+    return None
+
+
+def _chosen_of(option_label, chosen_labels):
+    if chosen_labels is None:
+        return None
+    lab = option_label.strip()
+    for c in chosen_labels:
+        c = c.strip()
+        if c == lab or c in lab or lab in c:
+            return True
+    return False
+
+
+def _split_rounds(rows):
+    """按真实 user_query 切轮，相邻重复提问去重（与 thought_map.py 一致）。"""
+    intents = []
+    last_q = None
+    for r in rows:
+        if r.get("type") == "message" and r.get("role") == "user":
+            q = extract_user_query(r.get("content"))
+            if q and q != last_q:
+                last_q = q
+                intents.append({"ts": r.get("timestamp", 0) or 0, "text": q})
+    return intents
+
+
+def _decisions(rows, results, intent_ts):
+    """从真实 AskUserQuestion + result 抽决策；chosen 解析不到不猜。"""
+    out = []
+    for r in rows:
+        if r.get("type") != "function_call" or str(r.get("name", "")) != "AskUserQuestion":
+            continue
+        args = parse_args(r.get("arguments"))
+        questions = args.get("questions") or []
+        if not isinstance(questions, list):
+            continue
+        res = results.get(r.get("callId"), {})
+        parsed = parse_choice_text(raw_output_text(res.get("output")))
+        ts = r.get("timestamp", 0) or 0
+        rd = bisect.bisect_right(intent_ts, ts)
+        for i, q in enumerate(questions):
+            if not isinstance(q, dict):
+                continue
+            qtext = str(q.get("question", ""))
+            chosen = _match_question(qtext, parsed)
+            if chosen is None and i < len(parsed):
+                chosen = parsed[i][1]
+            opts = []
+            for o in (q.get("options") or []):
+                if not isinstance(o, dict):
+                    continue
+                lab = str(o.get("label", ""))
+                opts.append({"label": lab, "chosen": _chosen_of(lab, chosen)})
+            out.append({
+                "seq": len(out) + 1, "round": rd, "ts": ts,
+                "question": qtext, "header": str(q.get("header", "")),
+                "chosen": [o["label"] for o in opts if o["chosen"] is True],
+                "rejected": [o["label"] for o in opts if o["chosen"] is False],
+            })
+    return out
+
+
+def _signals_for_round(text, calls, decisions):
+    """对单轮命中哪些思维工具做确定性判定。文本命中=主信号，工具命中=辅信号。"""
+    text_hits, call_hits = [], []
+    cmd = " ".join(str(parse_args(c.get("arguments", {})).get(k, ""))
+                   for c in calls for k in ("command", "pattern", "query"))
+    for tid, _name, _sub, text_re, call_prefixes, cmd_re in TOOL_RULES:
+        if text_re and re.search(text_re, text):
+            text_hits.append(tid)
+        if tid == "converge" and decisions:
+            call_hits.append(tid)
+        elif call_prefixes and any(str(c.get("name", "")).startswith(call_prefixes) for c in calls):
+            call_hits.append(tid)
+        elif cmd_re and re.search(cmd_re, cmd):
+            call_hits.append(tid)
+    return {"text": text_hits, "call": call_hits}
+
+
+def _stage_for_round(seq, text, calls, decisions, prev_stage):
+    if _REFLECT_RE.search(text):
+        return "reflect"
+    if _REFRAME_RE.search(text):
+        return "reframe"
+    if decisions:
+        return "converge"
+    if (seq == 1 or _DIAGNOSE_RE.search(text)) and len(calls) >= 20:
+        return "diagnose"
+    names = [str(c.get("name", "")) for c in calls]
+    if any(any(n.startswith(p) for p in _BUILD_CALL) for n in names):
+        return "build"
+    return prev_stage
+
+
+def project(jsonl_path, tail_intents=6):
+    """投影成方法地图：{schema, note, stages, toolSpectrum, activeStage, stats}。"""
+    rows = load_rows(jsonl_path)
+    results = {}
+    calls = []
+    for r in rows:
+        if r.get("type") == "function_call_result" and r.get("callId"):
+            results[r["callId"]] = r
+        if r.get("type") == "function_call" and str(r.get("name", "")) != "AskUserQuestion":
+            calls.append({"ts": r.get("timestamp", 0) or 0, "name": str(r.get("name", "")),
+                          "arguments": r.get("arguments", {})})
+
+    intents = _split_rounds(rows)
+    intent_ts = [it["ts"] for it in intents]
+    decisions = _decisions(rows, results, intent_ts)
+    total = len(intents)
+    in_view_from = max(1, total - tail_intents + 1) if total else 1
+
+    rounds = []
+    prev_stage = "diagnose"
+    for k, it in enumerate(intents, start=1):
+        t0 = it["ts"]
+        t1 = intent_ts[k] if k < len(intent_ts) else float("inf")
+        rd_calls = [c for c in calls if t0 <= c["ts"] < t1]
+        rd_decs = [d for d in decisions if d["round"] == k]
+        stage = _stage_for_round(k, it["text"], rd_calls, rd_decs, prev_stage)
+        prev_stage = stage
+        rounds.append({
+            "seq": k, "ts": t0, "text": it["text"], "inView": k >= in_view_from,
+            "stage": stage, "calls": rd_calls, "decisions": rd_decs,
+            "signals": _signals_for_round(it["text"], rd_calls, rd_decs),
+            "toolCount": len(rd_calls),
+        })
+
+    # 合并相邻同阶段成连续阶段段落
+    groups = []
+    for rd in rounds:
+        if groups and groups[-1]["stage"] == rd["stage"]:
+            groups[-1]["rounds"].append(rd)
+        else:
+            groups.append({"stage": rd["stage"], "rounds": [rd]})
+
+    stages = []
+    tool_index = {}
+    for idx, g in enumerate(groups, start=1):
+        sid, name, subtitle = STAGE_BY_ID[g["stage"]]
+        seqs = [r["seq"] for r in g["rounds"]]
+        used = {}
+        for r in g["rounds"]:
+            for kind in ("text", "call"):
+                for tid in r["signals"][kind]:
+                    rec = used.setdefault(tid, {"kinds": set(), "seqs": []})
+                    rec["kinds"].add(kind)
+                    rec["seqs"].append(r["seq"])
+        tools = []
+        for tid, info in used.items():
+            tname = next((t[1] for t in TOOL_RULES if t[0] == tid), tid)
+            tsub = next((t[2] for t in TOOL_RULES if t[0] == tid), "")
+            ev_seqs = sorted(set(info["seqs"]))
+            tools.append({"id": tid, "name": tname, "subtitle": tsub,
+                          "evidenceKind": "text" if "text" in info["kinds"] else "call",
+                          "evidenceSeqs": ev_seqs})
+            ti = tool_index.setdefault(tid, {"id": tid, "name": tname, "subtitle": tsub,
+                                             "stages": [], "evidenceSeqs": []})
+            if idx not in ti["stages"]:
+                ti["stages"].append(idx)
+            ti["evidenceSeqs"] = sorted(set(ti["evidenceSeqs"] + ev_seqs))
+        primary = [t["name"] for t in tools if t["evidenceKind"] == "text"]
+        if not primary:
+            primary = [t["name"] for t in tools][:2]
+        crossroads = []
+        for r in g["rounds"]:
+            for d in r["decisions"]:
+                for rej in d["rejected"]:
+                    crossroads.append({"round": r["seq"], "decisionSeq": d["seq"], "label": rej})
+        stages.append({
+            "id": sid, "index": idx, "name": name, "subtitle": subtitle,
+            "seqFrom": seqs[0], "seqTo": seqs[-1], "rounds": len(seqs),
+            "inView": any(r["inView"] for r in g["rounds"]),
+            "tools": tools, "primaryTools": primary, "crossroads": crossroads,
+            "focusText": g["rounds"][-1]["text"][:60],
+        })
+
+    active = stages[-1] if stages else None
+    return {
+        "schema": "agent-3d-cockpit/method-map@1",
+        "note": ("方法地图：从真实会话日志确定性抽取的思维工具与阶段。每枚工具与阶段都带真实证据轮次，"
+                 "未选之路来自 decisions.rejected；规则显式、只读投影，不调用 LLM、不猜测、不做价值判断。"),
+        "tailIntents": tail_intents,
+        "stages": stages,
+        "toolSpectrum": [tool_index[k] for k in tool_index],
+        "activeStage": active["index"] if active else 0,
+        "activeTools": active["primaryTools"] if active else [],
+        "stats": {
+            "intentRounds": total,
+            "stages": len(stages),
+            "decisions": len(decisions),
+            "roadsNotTaken": sum(len(d["rejected"]) for d in decisions),
+            "toolCalls": len(calls),
+            "inViewFrom": in_view_from,
+        },
+    }
+
+
+def resolve_session_path(name, projects_dir=DEFAULT_PROJECTS_DIR,
+                         project_slug="d-code-ai-agent-3d-cockpit-research"):
+    if not SESSION_NAME_RE.match(name):
+        raise ValueError("invalid session name")
+    base = (Path(projects_dir) / project_slug).resolve()
+    if name == "auto":
+        candidates = [p for p in base.glob("*.jsonl") if p.is_file()]
+        if not candidates:
+            raise ValueError("no session jsonl found for auto")
+        return max(candidates, key=lambda p: p.stat().st_mtime_ns).resolve()
+    fp = (base / (name + ".jsonl")).resolve()
+    if base not in fp.parents:
+        raise ValueError("path traversal blocked")
+    return fp
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) < 2:
+        print("usage: method_map.py <session-name-or-path> [tail_intents]", file=sys.stderr)
+        sys.exit(2)
+    arg = sys.argv[1]
+    tail = int(sys.argv[2]) if len(sys.argv) > 2 else 6
+    fp = Path(arg) if arg.endswith(".jsonl") else resolve_session_path(arg)
+    print(json.dumps(project(fp, tail_intents=tail), ensure_ascii=False, indent=1))

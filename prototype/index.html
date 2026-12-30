@@ -9538,17 +9538,26 @@ function spaceFrameCamera(n, pts){
   if (typeof cam === 'undefined') return;
   camAnchorYaw = camAnchorYawT = -Math.PI/2;
   cam.yaw = cam.yawT = -Math.PI/2;
-  cam.pitch = cam.pitchT = -0.32;
-  cam.dist = cam.distT = 13;
-  if (_spaceFocus) _spaceFocus.set(-1, 6.2, -12);
+  cam.pitch = cam.pitchT = -0.24;
+  cam.dist = cam.distT = 11.5;
+  if (_spaceFocus) _spaceFocus.set(0, 4.2, -14);
   // 隐藏演示载具/概念风景/「现在」标记等与空间视图无关的物件（含子对象，避免双焦点）
   for (const obj of [agent, nowMarker, sceneryGroup, trailPts]){
     if (obj) obj.traverse(x => { x.visible = false; });
   }
   if (typeof roadGroup !== 'undefined' && roadGroup){
     for (const ch of roadGroup.children){
-      if (ch !== _replayGroup && ch !== _spaceBranchGroup) ch.traverse(x => { x.visible = false; });
+      if (ch !== _replayGroup && ch !== _methodGroup) ch.traverse(x => { x.visible = false; });
     }
+  }
+  // 方法模式：清掉地面网格/速度线/历史轨迹等演示层，避免与当前焦点混淆
+  for (const obj of [ground, speedLines, milestoneGroup, world]){
+    if (!obj) continue;
+    if (obj === world){
+      for (const ch of world.children){
+        if (ch !== roadGroup) ch.traverse(x => { x.visible = false; });
+      }
+    } else obj.traverse(x => { x.visible = false; });
   }
   if (typeof manualCamDirty !== 'undefined'){ try { manualCamDirty = true; } catch(e){} }
 }
@@ -9562,6 +9571,15 @@ function loadReplayRuns(text, opts){
   REPLAY.realSeqs = replayRealSeqs(runs);
   REPLAY.kept = REPLAY.realSeqs.slice(-6);
   REPLAY.selected = runs.length ? runs[runs.length-1].seq : null;
+  // v0.9.66 · 方法地图模式：3D 由 renderMethodMap 独占绘制（阶段 × 思维工具），
+  // 不再画提问/工具/回答三轨回放节点，避免两套语义叠在同一场景里。
+  if (SPACE_MODE){
+    _replayGroup = new THREE.Group();
+    roadGroup.add(_replayGroup);
+    spaceFrameCamera();
+    renderReplayPanel();
+    return { ok:true, runs:runs.length, methodView:true };
+  }
   // 投影成 3D 节点：专用大球 + 细连线 + 悬浮序号牌（远距总览可读、可点）
   _replayGroup = new THREE.Group();
   roadGroup.add(_replayGroup);
@@ -10263,62 +10281,138 @@ function init(){
 init();
 
   /* ─────────────────────────────────────────────
-     v0.9.64 · 3D 空间视图（?space=1）：未选之路画成侧方灰色分叉，
-     与三轨/视野亮带一起构成纯图形路网；不显示任何文字牌。
+     v0.9.66 · 3D 方法地图（?space=1）：从真实会话确定性投影「思维工具 × 阶段」。
+     左=过去、右=此刻、逐级抬升=阶段推进；每枚工具/分叉都带真实证据轮次，
+     不调用 LLM、不编造、零侧栏文字面板。
      ───────────────────────────────────────────── */
-  let _spaceBranchGroup = null;
-  function renderSpaceBranches(d){
-    if (!SPACE_MODE || !REPLAY.runs.length || !d) return;
-    if (_spaceBranchGroup){
-      _spaceBranchGroup.traverse(o => {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
-      });
-      if (_spaceBranchGroup.parent) _spaceBranchGroup.parent.remove(_spaceBranchGroup);
-      _spaceBranchGroup = null;
+  let _methodGroup = null;
+  function clearMethodGroup(){
+    if (!_methodGroup) return;
+    _methodGroup.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+    });
+    if (_methodGroup.parent) _methodGroup.parent.remove(_methodGroup);
+    _methodGroup = null;
+  }
+  function renderMethodMap(d){
+    if (!SPACE_MODE || !d || !Array.isArray(d.stages) || !d.stages.length) return;
+    clearMethodGroup();
+    _methodGroup = new THREE.Group();
+    roadGroup.add(_methodGroup);
+    const G = _methodGroup, stages = d.stages, m = stages.length;
+    const active = d.activeStage || m;
+    const inViewFrom = (d.stats && d.stats.inViewFrom) || 1;
+    const posOf = (i) => {
+      const t = m > 1 ? i / (m - 1) : 1;
+      return [-15 + t * 30, 1.2 + t * 5.2, -16 + t * 4];
+    };
+    const pts = stages.map((_, i) => posOf(i));
+    const labels = [];
+    const addLbl = (text, col, p, h) => {
+      labels.push(text);
+      return spaceAddLabel(G, text, col, p, {worldHeight: h || 1.05});
+    };
+    // 地面基准 + 阶段刻度：给「左=过去 / 右=此刻」静默参照
+    G.add(glowTube([[-17, -0.6, -16], [17, -0.6, -12]], 0.035, '#2a4a63', 0.65, 20));
+    for (let i = 0; i < m; i++){
+      const p = pts[i];
+      G.add(glowTube([[p[0], -0.6, p[2] - 2], [p[0], -0.6, p[2] + 2]], 0.03, '#2a4a63', 0.55, 8));
     }
-    _spaceBranchGroup = new THREE.Group();
-    roadGroup.add(_spaceBranchGroup);
-    const runs = REPLAY.runs, n = runs.length;
-    const kept = new Set(REPLAY.kept), real = new Set(REPLAY.realSeqs);
-    const intentIdx = [];
-    runs.forEach((r,i) => { if (r.kind === 'intent') intentIdx.push(i); });
-    const decisions = Array.isArray(d.decisions) ? d.decisions : [];
-    // 决策按时间顺序对齐可见 intent 轮：取最近 N 个决策，最新的落在最近的节点上
-    const recentDecisions = decisions.slice(-intentIdx.length);
-    let count = 0, firstTip = null;
-    for (let j = 0; j < recentDecisions.length; j++){
-      const dec = recentDecisions[j];
-      const idx = intentIdx[j];
-      if (idx == null) continue;
-      const p = spaceNodePos(idx, n, runs[idx], kept, real);
-      const not = (dec.options || []).filter(o => o.chosen === false);
-      const kMax = Math.min(3, not.length);
-      for (let k = 0; k < kMax; k++){
-        const tip = [p[0] - 0.8 - k*0.7, p[1] + 1.6 + k*0.75, p[2] - 0.6 - k*0.5];
-        _spaceBranchGroup.add(glowTube([p, tip], 0.035, '#7d93b8', 0.55, 10));
-        const bud = nodeOrb('#8fa3c8', 0.24);
-        bud.position.set(tip[0], tip[1], tip[2]);
-        _spaceBranchGroup.add(bud);
-        if (!firstTip) firstTip = tip;
-        count++;
+    // 阶段主路径：走过的连续亮轨，视野外更暗，逐级抬升
+    for (let i = 1; i < m; i++){
+      const visible = stages[i].seqFrom >= inViewFrom;
+      G.add(glowTube([pts[i-1], pts[i]], 0.14, visible ? '#5ee0ff' : '#33617e', visible ? 0.95 : 0.42, 16));
+    }
+    // 视野起点：最左一个视野内阶段站台处的竖绿线
+    const firstVisible = stages.findIndex(s => s.seqFrom >= inViewFrom);
+    if (firstVisible > 0){
+      const p = pts[firstVisible];
+      G.add(glowTube([[p[0], -0.6, p[2]], [p[0], p[1] + 5.6, p[2]]], 0.045, '#34f5a0', 0.55, 12));
+      addLbl('视野起点', '#34f5a0', [p[0] - 1.8, p[1] + 5.8, p[2]], 0.95);
+    }
+    // 每阶段：站台 + 阶段名 + 实际用到的思维工具（2~4 字路牌，带证据轮次）
+    let crossLabelDone = false;
+    stages.forEach((s, i) => {
+      const p = pts[i];
+      const visible = s.seqFrom >= inViewFrom;
+      const isActive = s.index === active;
+      const orb = nodeOrb(isActive ? '#34f5a0' : (visible ? '#5ee0ff' : '#4c7796'), isActive ? 0.9 : 0.62);
+      orb.position.set(p[0], p[1], p[2]);
+      orb.userData.core.material.emissiveIntensity = 0.8;
+      G.add(orb);
+      if (isActive){
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.15, 1.34, 32),
+          new THREE.MeshBasicMaterial({color:'#34f5a0', side:THREE.DoubleSide, transparent:true, opacity:0.72, depthWrite:false})
+        );
+        ring.position.set(p[0], p[1], p[2]);
+        G.add(ring);
       }
-    }
-    if (firstTip){
-      spaceAddLabel(_spaceBranchGroup, '未选之路', '#a8b8d8',
-        [firstTip[0] - 1.2, firstTip[1] + 1.0, firstTip[2]], {worldHeight: 1.15});
-    }
-    window.__cockpitSpace.branches = count;
+      addLbl(s.name, isActive ? '#34f5a0' : (visible ? '#5ee0ff' : '#7fa0bd'),
+             [p[0], p[1] - 1.75, p[2] + 0.6], isActive ? 1.15 : 1.0);
+      const primary = new Set(s.primaryTools || []);
+      let tools = (s.tools || []).filter(t => primary.has(t.name)).slice(0, 3);
+      if (!tools.length) tools = (s.tools || []).slice(0, 2);
+      tools.forEach((t, k) => {
+        const tip = [p[0] - 1.8 + k * 1.8, p[1] + 2.3 + (k % 2) * 0.9, p[2] - 0.5 - k * 0.3];
+        G.add(glowTube([p, tip], 0.055, t.evidenceKind === 'text' ? '#7fe3d0' : '#4d8ea8', visible ? 0.75 : 0.32, 10));
+        const bud = nodeOrb(t.evidenceKind === 'text' ? '#7fe3d0' : '#6ea8c2', 0.3);
+        bud.position.set(tip[0], tip[1], tip[2]);
+        G.add(bud);
+        addLbl(t.name, t.evidenceKind === 'text' ? '#7fe3d0' : '#9ec2d8',
+               [tip[0], tip[1] + 0.85, tip[2]], 0.88);
+      });
+      // 未选之路：被否的判据/路径，从对应阶段向左下灰分叉
+      const not = (s.crossroads || []).slice(0, 2);
+      not.forEach((cr, k) => {
+        const tip = [p[0] - 1.6 - k * 0.9, p[1] - 1.9 - k * 0.55, p[2] - 0.8];
+        G.add(glowTube([p, tip], 0.035, '#7d93b8', 0.5, 10));
+        const bud = nodeOrb('#8fa3c8', 0.22);
+        bud.position.set(tip[0], tip[1], tip[2]);
+        G.add(bud);
+      });
+      if (not.length && !crossLabelDone){
+        crossLabelDone = true;
+        addLbl('未选之路', '#a8b8d8', [p[0] - 3.4, p[1] - 2.7, p[2] - 0.8], 0.95);
+      }
+    });
+    // 此刻：当前阶段正在用的思维工具（来自真实文本主信号，不编造）
+    const activeIdx = Math.max(0, active - 1);
+    const ap = pts[activeIdx];
+    const nowTool = (d.activeTools || []).slice(-1)[0] || '显影';
+    addLbl('此刻 · ' + nowTool, '#5ee0ff', [ap[0] + 2.0, ap[1] + 3.9, ap[2]], 1.15);
+    const branches = (d.stats && d.stats.roadsNotTaken) || 0;
+    window.__cockpitMethod = {
+      active: true, stages: stages.length, activeStage: active,
+      activeTools: (d.activeTools || []).slice(), branches: branches,
+      stageNames: stages.map(s => s.name), labels: labels.slice(),
+      toolNames: (d.toolSpectrum || []).map(t => t.name),
+    };
+    if (window.__cockpitSpace) window.__cockpitSpace.branches = branches;
+    spaceFrameCamera();
   }
   function bootSpace(){
     const q = new URLSearchParams(location.search);
     const name = (q.get('stream') && q.get('stream') !== 'auto') ? q.get('stream') : 'auto';
-    const url = 'http://127.0.0.1:8770/api/thought-map/' + encodeURIComponent(name) + '?tail=6';
+    const url = 'http://127.0.0.1:8770/api/method-map/' + encodeURIComponent(name) + '?tail=6';
     window.__cockpitSpace = { active:true, branches:0 };
+    window.__cockpitMethod = { active:true, stages:0, activeStage:0, activeTools:[], branches:0,
+      stageNames:[], labels:[], toolNames:[] };
+    let lastSig = '', ticks = 0, updates = 0;
     const tick = () => {
+      ticks++;
       fetch(url, {cache:'no-store'})
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(d => { if (d.ok !== false) renderSpaceBranches(d); })
+        .then(d => {
+          if (d.ok === false) return;
+          window.__cockpitMethod.ticks = ticks;
+          window.__cockpitMethod.lastSync = Date.now();
+          const sig = JSON.stringify([d.activeStage, d.activeTools, d.stats,
+            (d.stages || []).map(s => [s.index, s.name, s.seqFrom, s.seqTo,
+              (s.tools || []).map(t => t.name), (s.crossroads || []).length])]);
+          if (sig !== lastSig){ lastSig = sig; updates++; window.__cockpitMethod.updates = updates; renderMethodMap(d); }
+        })
         .catch(() => {});
     };
     tick();
@@ -10639,10 +10733,13 @@ init();
     // v0.9.65 · 空间视图诊断：3D 路牌文本与可见环体（定位干扰物件）
     get spaceLabels(){
       const out = [];
-      [_replayGroup, _spaceBranchGroup].forEach(g => {
+      [_replayGroup, _methodGroup].forEach(g => {
         if (g) g.traverse(o => { if (o.isSprite && o.userData.text) out.push(o.userData.text); });
       });
       return out;
+    },
+    get methodMap(){
+      return window.__cockpitMethod ? Object.assign({}, window.__cockpitMethod) : null;
     },
     get spaceSceneDump(){
       const out = [];
