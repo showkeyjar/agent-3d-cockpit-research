@@ -90,6 +90,8 @@ class MethodMapTest(unittest.TestCase):
         self.assertEqual(len(s["crossroads"]), 1)
         self.assertEqual(s["crossroads"][0]["label"], "全部暂停")
         self.assertEqual(s["crossroads"][0]["round"], 1)
+        self.assertEqual(s["crossroads"][0]["question"], "下一步？")
+        self.assertEqual(s["crossroads"][0]["chosen"], ["P0 先修激活"])
         self.assertIn("converge", [t["id"] for t in s["tools"]])
 
     def test_build_stage_aggregates_construct_verify_commit(self):

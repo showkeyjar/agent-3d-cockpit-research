@@ -10,6 +10,15 @@ function ok(name, cond, extra){
   if (cond){ pass++; console.log('PASS ' + name); }
   else { fail++; console.log('FAIL ' + name + (extra ? ' :: ' + extra : '')); }
 }
+async function waitRuns(page, timeoutMs){
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs){
+    const n = await page.evaluate(() => window.__cockpitReplay ? window.__cockpitReplay.state.runs.length : 0);
+    if (n > 0) return n;
+    await page.waitForTimeout(400);
+  }
+  return 0;
+}
 
 (async () => {
   const b = await chromium.launch({ executablePath: resolveChromePath(), headless: true, args:['--no-sandbox','--disable-gpu'] });
@@ -97,7 +106,7 @@ function ok(name, cond, extra){
   ok('默认主视图仍守轨道不变量', Math.abs(main.anchor + Math.PI/2) < 1e-6, String(main.anchor));
 
   await p.goto(BASE + '/?stream=auto&tail=6&tools=2&map=1&method=0', { waitUntil: 'domcontentloaded' });
-  await p.waitForTimeout(2500);
+  await waitRuns(p, 12000);
   const legacy3d = await p.evaluate(() => ({
     runs: window.__cockpitReplay ? window.__cockpitReplay.state.runs.length : 0,
     method: window.__cockpitMethod,
@@ -108,7 +117,11 @@ function ok(name, cond, extra){
 
   // 7) 旧视图与 brief 视图不受影响
   await p.goto(BASE + '/?stream=auto&map=1&tail=6&tools=2&brief=0', { waitUntil: 'domcontentloaded' });
-  await p.waitForTimeout(2500);
+  for (let i = 0; i < 30; i++){
+    const disp = await p.evaluate(() => getComputedStyle(document.getElementById('tmPanel')).display);
+    if (disp === 'flex') break;
+    await p.waitForTimeout(400);
+  }
   const legacy = await p.evaluate(() => ({
     headbar: getComputedStyle(document.getElementById('headbar')).display,
     tm: getComputedStyle(document.getElementById('tmPanel')).display,
@@ -120,6 +133,67 @@ function ok(name, cond, extra){
   await p.waitForTimeout(1200);
   const briefOk = await p.evaluate(() => getComputedStyle(document.getElementById('briefView')).display !== 'none');
   ok('brief 视图保留', briefOk);
+
+  // 8) v0.9.68 · 方法地图交互：3D 图元可点、真实证据按需展开、←→ 切阶段、Esc 收起
+  await p.goto(BASE + '/?stream=auto&tail=6&tools=2&map=1', { waitUntil: 'domcontentloaded' });
+  await p.waitForFunction(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0, null, { timeout: 15000 });
+  await p.waitForTimeout(1200);
+  const ix = await p.evaluate(() => ({
+    tmRight: document.getElementById('tmPanel').getBoundingClientRect().right,
+    pts: window.__cockpit.methodPickPoints,
+    pickables: window.__cockpitMethod.pickables,
+  }));
+  ok('3D 图元全部可点且未被侧栏遮挡', ix.pickables > 8
+     && ix.pts.length === ix.pickables
+     && ix.pts.every(x => x.x > ix.tmRight + 10 && x.x < 1430 && x.y > 60 && x.y < 840),
+     JSON.stringify({ tmRight: ix.tmRight, pickables: ix.pickables,
+       bad: ix.pts.filter(x => x.x <= ix.tmRight + 10 || x.x >= 1430).slice(0, 4) }));
+  const stagePt = ix.pts.find(x => x.type === 'stage');
+  await p.mouse.click(stagePt.x, stagePt.y);
+  await p.waitForTimeout(250);
+  const d1 = await p.evaluate(() => ({
+    show: document.getElementById('mmDetail').classList.contains('show'),
+    title: document.getElementById('mmTitle').textContent,
+    body: document.getElementById('mmBody').innerText,
+    selected: window.__cockpitMethod.selected,
+  }));
+  ok('点阶段站台展开真实证据卡', d1.show && d1.title === stagePt.label
+     && /真实第/.test(d1.body) && d1.selected === stagePt.label, JSON.stringify(d1).slice(0, 220));
+  await p.mouse.click(stagePt.x, stagePt.y);
+  await p.waitForTimeout(200);
+  ok('再点同一图元收起', !(await p.evaluate(() => document.getElementById('mmDetail').classList.contains('show'))));
+
+  await p.keyboard.press('Escape');
+  const toolPt = ix.pts.find(x => x.type === 'tool' && x.x < 1000);
+  await p.mouse.click(toolPt.x, toolPt.y);
+  await p.waitForTimeout(200);
+  const d2 = await p.evaluate(() => ({
+    show: document.getElementById('mmDetail').classList.contains('show'),
+    title: document.getElementById('mmTitle').textContent,
+    body: document.getElementById('mmBody').innerText,
+  }));
+  ok('点思维工具展开证据轮次', d2.show && d2.title === toolPt.label
+     && /证据轮次/.test(d2.body) && /证据来源/.test(d2.body), JSON.stringify(d2).slice(0, 220));
+
+  await p.keyboard.press('Escape');
+  const roadPt = ix.pts.find(x => x.type === 'roadNot' && x.x < 1000);
+  await p.mouse.click(roadPt.x, roadPt.y);
+  await p.waitForTimeout(200);
+  const d3 = await p.evaluate(() => ({
+    show: document.getElementById('mmDetail').classList.contains('show'),
+    title: document.getElementById('mmTitle').textContent,
+    body: document.getElementById('mmBody').innerText,
+  }));
+  ok('点未选之路看到当时问题与最终选择', d3.show && d3.title === roadPt.label
+     && /当时的问题/.test(d3.body) && /最终选了/.test(d3.body), JSON.stringify(d3).slice(0, 260));
+
+  await p.keyboard.press('ArrowRight');
+  await p.waitForTimeout(200);
+  const d4 = await p.evaluate(() => document.getElementById('mmTitle').textContent);
+  ok('→ 切换阶段', d4 !== d3.title, d4 + ' vs ' + d3.title);
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(200);
+  ok('Esc 收起详情卡', !(await p.evaluate(() => document.getElementById('mmDetail').classList.contains('show'))));
 
   ok('无页面异常', errs.length === 0, JSON.stringify(errs));
   await b.close();

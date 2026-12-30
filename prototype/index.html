@@ -421,7 +421,7 @@
     background:rgba(255,255,255,.04);font-size:10px;line-height:1.7;color:#cfe0ff;}
   #replayPanel .rp-detail .rp-kv{color:var(--muted);}
   /* v0.9.61 · 思考地图：决策骨架（议题/决策/未选之路/依据/视野），非对话复述 */
-  #tmPanel{position:fixed;left:16px;top:60px;width:min(560px,46vw);max-height:calc(100vh - 76px);
+  #tmPanel{position:fixed;left:16px;top:60px;width:min(440px,36vw);max-height:calc(100vh - 76px);
     z-index:21;display:none;flex-direction:column;pointer-events:auto;border-radius:12px;
     border:1px solid rgba(167,139,250,.32);
     background:rgba(9,10,26,.95);backdrop-filter:blur(20px);box-shadow:0 12px 44px rgba(0,0,0,.65);}
@@ -471,6 +471,33 @@
   #tmPanel .mp-note{color:var(--muted);font-size:10px;line-height:1.6;
     padding:0 14px 10px;border-top:1px solid var(--border);margin-top:4px;padding-top:8px;}
   #tmPanel .mp-empty{color:var(--muted);font-size:11px;padding:16px 4px;text-align:center;}
+  /* v0.9.68 · 方法地图交互详情卡：点击 3D 阶段/工具/未选之路后按需出现，默认零遮挡 */
+  #mmDetail{position:fixed;right:18px;bottom:78px;width:min(380px,42vw);max-height:62vh;
+    display:none;flex-direction:column;z-index:35;overflow:hidden;border-radius:12px;
+    border:1px solid rgba(94,224,255,.28);background:rgba(6,11,26,.94);
+    backdrop-filter:blur(10px);box-shadow:0 14px 46px rgba(0,0,0,.55);}
+  #mmDetail.show{display:flex;}
+  #mmDetail .mm-dh{display:flex;align-items:center;gap:8px;padding:10px 12px;
+    border-bottom:1px solid var(--border);}
+  #mmDetail .mm-dh b{font-size:12px;color:#5ee0ff;}
+  #mmDetail .mm-dh .mm-tag{font-size:9px;color:#a78bfa;border:1px solid rgba(167,139,250,.35);
+    border-radius:5px;padding:1px 6px;}
+  #mmDetail .mm-dh button{margin-left:auto;border:none;background:rgba(255,255,255,.06);
+    color:var(--muted);border-radius:5px;width:20px;height:20px;cursor:pointer;font-size:12px;}
+  #mmDetail .mm-db{padding:10px 12px;overflow:auto;font-size:11px;line-height:1.65;color:#dbe7ff;}
+  #mmDetail .mm-db .mm-k{color:var(--muted);font-size:10px;}
+  #mmDetail .mm-db .mm-q{color:#e5e7ff;border-left:2px solid rgba(94,224,255,.45);
+    padding-left:8px;margin:5px 0;}
+  #mmDetail .mm-db .mm-chip{display:inline-block;margin:3px 4px 0 0;padding:1px 6px;
+    border-radius:4px;font-size:10px;background:rgba(94,224,255,.09);
+    border:1px solid rgba(94,224,255,.22);color:#bfe9ff;}
+  #mmDetail .mm-db .mm-chip.not{background:rgba(143,163,200,.09);
+    border-color:rgba(143,163,200,.28);color:#a8b8d8;text-decoration:line-through;}
+  #mmDetail .mm-df{display:flex;align-items:center;gap:6px;padding:8px 12px;
+    border-top:1px solid var(--border);}
+  #mmDetail .mm-df button{border:1px solid var(--border);background:rgba(255,255,255,.05);
+    color:#bfe9ff;border-radius:6px;padding:3px 9px;font-size:10px;cursor:pointer;font-family:inherit;}
+  #mmDetail .mm-df .mm-hint{margin-left:auto;font-size:9px;color:var(--muted);}
   #replayDrop{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
     background:rgba(2,3,10,.86);backdrop-filter:blur(6px);}
   #replayDrop.show{display:flex;}
@@ -1453,6 +1480,18 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   <div class="mp-stats" id="tmStats"></div>
   <div class="mp-body" id="tmBody"></div>
   <div class="mp-note" id="tmNote"></div>
+</div>
+
+<!-- v0.9.68 · 方法地图交互详情卡（点击 3D 图元按需展开真实证据） -->
+<div id="mmDetail" role="dialog" aria-label="方法地图证据">
+  <div class="mm-dh"><b id="mmTitle">—</b><span class="mm-tag" id="mmTag">只读证据</span>
+    <button id="mmClose" title="收起（Esc）">×</button></div>
+  <div class="mm-db" id="mmBody"></div>
+  <div class="mm-df">
+    <button id="mmPrev" title="上一阶段">← 上一阶段</button>
+    <button id="mmNext" title="下一阶段">下一阶段 →</button>
+    <span class="mm-hint">← → 切换 · Esc 收起</span>
+  </div>
 </div>
 
 <!-- v0.9.57 · 账本粘贴/导入入口 -->
@@ -2491,6 +2530,16 @@ window.addEventListener('keydown', e => {
     const _typing = _ae && (_ae.tagName === 'INPUT' || _ae.tagName === 'TEXTAREA' || _ae.isContentEditable);
     if (_typing && e.key !== 'Escape') return;
   }
+  // v0.9.68 · 方法地图键盘交互：Esc 收证据卡、← → 逐阶段浏览（只读投影，不改会话）
+  if (e.key === 'Escape' && document.getElementById('mmDetail')?.classList.contains('show')){
+    e.preventDefault(); clearMethodSel(); return;
+  }
+  if (typeof METHOD_3D !== 'undefined' && METHOD_3D && window.__cockpitMethod
+      && window.__cockpitMethod.stages > 0 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')){
+    e.preventDefault();
+    selectMethodStage(e.key === 'ArrowLeft' ? -1 : 1);
+    return;
+  }
   // v0.9.19：空闲且未开时间线时，Esc 先退出键盘选路（优先级高于时间线收起 / 停止生成）
   if (e.key === 'Escape' && _kbGroup !== null && execInfo.done &&
       !document.getElementById('timelinePanel')?.classList.contains('show')){
@@ -2917,6 +2966,12 @@ canvas.addEventListener('click', e => {
   if (dragMoved) return;
   // FI-09：触屏长按已触发出发 → 吞掉浏览器随后补发的 click（避免二次 focusBranch / 重复展开）
   if (_touchHoldFired){ _touchHoldFired = false; return; }
+  // v0.9.68 · 方法地图交互优先：点 3D 阶段/工具/未选之路展开真实证据；点空白收起
+  if (typeof pickMethodOrb === 'function'){
+    const mp = pickMethodOrb(e);
+    if (mp){ clearTimeout(_clickTimer); showMethodDetail(mp.pick, mp.orb); return; }
+    if (typeof clearMethodSel === 'function') clearMethodSel();
+  }
   // v0.9.41：指纹环核心优先拾取（「现在」位置，与分支牌不重叠）。
   // 命中=展开核对面板；未命中且面板开着则收起，再走原有分支/风景/后视镜逻辑。
   const fp = pickFingerprint(e);
@@ -10293,7 +10348,12 @@ init();
      不调用 LLM、不编造；?space=1 再进一步收起全部侧栏文字。
      ───────────────────────────────────────────── */
   let _methodGroup = null;
+  let _methodData = null, _methodSel = null, _methodSelObj = null, _methodRing = null;
   function clearMethodGroup(){
+    if (typeof clearMethodSel === 'function') clearMethodSel();
+    for (let i = journeyOrbs.length - 1; i >= 0; i--){
+      if (journeyOrbs[i].userData.methodPick) journeyOrbs.splice(i, 1);
+    }
     if (!_methodGroup) return;
     _methodGroup.traverse(o => {
       if (o.geometry) o.geometry.dispose();
@@ -10349,7 +10409,10 @@ init();
       const orb = nodeOrb(isActive ? '#34f5a0' : (visible ? '#5ee0ff' : '#4c7796'), isActive ? 0.9 : 0.62);
       orb.position.set(p[0], p[1], p[2]);
       orb.userData.core.material.emissiveIntensity = 0.8;
+      orb.userData.methodPick = { type:'stage', stageIndex: i, label: s.name };
+      orb.userData.mirror = { label: s.name, sub: '第 ' + s.seqFrom + '–' + s.seqTo + ' 轮' };
       G.add(orb);
+      journeyOrbs.push(orb);
       if (isActive){
         const ring = new THREE.Mesh(
           new THREE.RingGeometry(1.15, 1.34, 32),
@@ -10368,7 +10431,10 @@ init();
         G.add(glowTube([p, tip], 0.055, t.evidenceKind === 'text' ? '#7fe3d0' : '#4d8ea8', visible ? 0.75 : 0.32, 10));
         const bud = nodeOrb(t.evidenceKind === 'text' ? '#7fe3d0' : '#6ea8c2', 0.3);
         bud.position.set(tip[0], tip[1], tip[2]);
+        bud.userData.methodPick = { type:'tool', stageIndex: i, toolName: t.name, label: t.name };
+        bud.userData.mirror = { label: t.name, sub: '证据轮次 ' + (t.evidenceSeqs || []).join('、') };
         G.add(bud);
+        journeyOrbs.push(bud);
         addLbl(t.name, t.evidenceKind === 'text' ? '#7fe3d0' : '#9ec2d8',
                [tip[0], tip[1] + 0.85, tip[2]], 0.88);
       });
@@ -10379,7 +10445,10 @@ init();
         G.add(glowTube([p, tip], 0.035, '#7d93b8', 0.5, 10));
         const bud = nodeOrb('#8fa3c8', 0.22);
         bud.position.set(tip[0], tip[1], tip[2]);
+        bud.userData.methodPick = { type:'roadNot', stageIndex: i, roadIndex: k, label: cr.label };
+        bud.userData.mirror = { label: cr.label, sub: '未选之路 · 第 ' + cr.round + ' 轮' };
         G.add(bud);
+        journeyOrbs.push(bud);
       });
       if (not.length && !crossLabelDone){
         crossLabelDone = true;
@@ -10392,22 +10461,125 @@ init();
     const nowTool = (d.activeTools || []).slice(-1)[0] || '显影';
     addLbl('此刻 · ' + nowTool, '#5ee0ff', [ap[0] + 2.0, ap[1] + 3.9, ap[2]], 1.15);
     const branches = (d.stats && d.stats.roadsNotTaken) || 0;
+    _methodData = d;
     window.__cockpitMethod = {
       active: true, stages: stages.length, activeStage: active,
       activeTools: (d.activeTools || []).slice(), branches: branches,
       stageNames: stages.map(s => s.name), labels: labels.slice(),
       toolNames: (d.toolSpectrum || []).map(t => t.name),
+      pickables: journeyOrbs.filter(o => o.userData.methodPick).length,
+      selected: null,
     };
     if (window.__cockpitSpace) window.__cockpitSpace.branches = branches;
     spaceFrameCamera();
   }
+  /* ── v0.9.68 · 方法地图交互：3D 图元可点、真实证据按需展开、←→ 切阶段、Esc 收起 ──
+     只读投影：点击只查看/切换证据，不改会话、不写账本、不伪造执行。 */
+  function pickMethodOrb(e){
+    if (!_methodGroup || !_methodData) return null;
+    mouse.x = (e.clientX / innerWidth) * 2 - 1;
+    mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+    raycaster.setFromCamera(mouse, camera);
+    const hits = raycaster.intersectObjects(_methodGroup.children, true);
+    for (const h of hits){
+      let o = h.object;
+      while (o && !o.userData.methodPick) o = o.parent;
+      if (o) return { pick: o.userData.methodPick, orb: o };
+    }
+    return null;
+  }
+  function mmStageAt(idx){
+    const d = _methodData;
+    return d && Array.isArray(d.stages) ? d.stages[idx] : null;
+  }
+  function methodDetailHtml(pick){
+    const d = _methodData; if (!d) return '';
+    const s = mmStageAt(pick.stageIndex);
+    if (pick.type === 'stage' && s){
+      const toolChips = (s.tools || []).map(t =>
+        `<span class="mm-chip">${escHtml(t.name)} · ${(t.evidenceSeqs||[]).slice(0,6).map(n=>'#'+n).join(' ')}</span>`).join('');
+      const notChips = (s.crossroads || []).slice(0, 8).map(c =>
+        `<span class="mm-chip not">${escHtml(c.label)}</span>`).join('');
+      return `<div class="mm-k">第 ${s.index} 阶段 · 真实第 ${s.seqFrom}–${s.seqTo} 轮（共 ${s.rounds} 轮）</div>`
+        + `<div class="mm-q">${escHtml(s.focusText || '')}</div>`
+        + (toolChips ? `<div class="mm-k" style="margin-top:8px">实际用到的思维工具（附证据轮次）</div><div>${toolChips}</div>` : '')
+        + (notChips ? `<div class="mm-k" style="margin-top:8px">未选之路（点灰分叉看当时选择）</div><div>${notChips}</div>` : '');
+    }
+    if (pick.type === 'tool' && s){
+      const t = (s.tools || []).find(x => x.name === pick.toolName) || {};
+      const sp = (d.toolSpectrum || []).find(x => x.name === pick.toolName);
+      return `<div class="mm-k">${escHtml(t.subtitle || '')}</div>`
+        + `<div class="mm-q">证据来源：${t.evidenceKind === 'text' ? '你的真实提问文本（主信号）' : '真实工具调用（辅信号）'}</div>`
+        + `<div class="mm-k">证据轮次：${(t.evidenceSeqs || []).map(n => '第 '+n+' 轮').join('、') || '—'}</div>`
+        + (sp ? `<div class="mm-k" style="margin-top:6px">出现阶段：${(sp.stages||[]).map(i => (mmStageAt(i-1)||{}).name || ('#'+i)).join(' → ')}</div>` : '');
+    }
+    if (pick.type === 'roadNot' && s){
+      const cr = (s.crossroads || [])[pick.roadIndex] || {};
+      return `<div class="mm-k">第 ${cr.round || s.seqFrom} 轮的决策 · ${escHtml(s.name)}</div>`
+        + (cr.question ? `<div class="mm-q">当时的问题：${escHtml(cr.question)}</div>` : '')
+        + (cr.chosen && cr.chosen.length
+           ? `<div class="mm-k">最终选了：<span class="mm-chip">${cr.chosen.map(escHtml).join('</span><span class="mm-chip">')}</span></div>` : '')
+        + `<div class="mm-k" style="margin-top:6px">放弃的路：<span class="mm-chip not">${escHtml(cr.label || pick.label)}</span></div>`;
+    }
+    return '';
+  }
+  function clearMethodSel(){
+    const card = document.getElementById('mmDetail');
+    if (card) card.classList.remove('show');
+    if (_methodSelObj) _methodSelObj.scale.setScalar(1);
+    if (_methodRing){
+      if (_methodRing.parent) _methodRing.parent.remove(_methodRing);
+      if (_methodRing.geometry) _methodRing.geometry.dispose();
+      if (_methodRing.material) _methodRing.material.dispose();
+      _methodRing = null;
+    }
+    _methodSel = null; _methodSelObj = null;
+    if (window.__cockpitMethod) window.__cockpitMethod.selected = null;
+  }
+  function showMethodDetail(pick, orb, toggle){
+    const card = document.getElementById('mmDetail');
+    if (!card) return;
+    const same = _methodSel && _methodSel.type === pick.type && _methodSel.label === pick.label
+      && _methodSel.stageIndex === pick.stageIndex;
+    clearMethodSel();
+    if (toggle !== false && same) return;   // 再点同一图元 = 收起
+    _methodSel = pick;
+    _methodSelObj = orb || null;
+    document.getElementById('mmTitle').textContent = pick.label || '—';
+    document.getElementById('mmTag').textContent = pick.type === 'stage' ? '阶段证据'
+      : pick.type === 'tool' ? '工具证据' : '未选之路';
+    document.getElementById('mmBody').innerHTML = methodDetailHtml(pick);
+    card.classList.add('show');
+    if (orb){
+      orb.scale.setScalar(1.45);
+      _methodRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.7, 0.88, 32),
+        new THREE.MeshBasicMaterial({color:'#5ee0ff', side:THREE.DoubleSide, transparent:true, opacity:0.85, depthWrite:false})
+      );
+      _methodRing.position.copy(orb.position);
+      if (_methodGroup) _methodGroup.add(_methodRing);
+    }
+    if (window.__cockpitMethod) window.__cockpitMethod.selected = pick.label;
+  }
+  function selectMethodStage(delta){
+    const d = _methodData; if (!d || !d.stages || !d.stages.length) return;
+    const cur = _methodSel ? _methodSel.stageIndex : ((d.activeStage || d.stages.length) - 1);
+    const idx = Math.max(0, Math.min(d.stages.length - 1, cur + delta));
+    const s = d.stages[idx];
+    const orb = (_methodGroup && _methodGroup.children.find(o => o.userData.methodPick
+      && o.userData.methodPick.type === 'stage' && o.userData.methodPick.stageIndex === idx)) || null;
+    showMethodDetail({type:'stage', stageIndex: idx, label: s.name}, orb, false);
+  }
+  document.getElementById('mmClose')?.addEventListener('click', clearMethodSel);
+  document.getElementById('mmPrev')?.addEventListener('click', () => selectMethodStage(-1));
+  document.getElementById('mmNext')?.addEventListener('click', () => selectMethodStage(1));
   function bootSpace(){
     const q = new URLSearchParams(location.search);
     const name = (q.get('stream') && q.get('stream') !== 'auto') ? q.get('stream') : 'auto';
     const url = 'http://127.0.0.1:8770/api/method-map/' + encodeURIComponent(name) + '?tail=6';
     window.__cockpitSpace = { active:true, branches:0 };
     window.__cockpitMethod = { active:true, stages:0, activeStage:0, activeTools:[], branches:0,
-      stageNames:[], labels:[], toolNames:[] };
+      stageNames:[], labels:[], toolNames:[], pickables:0, selected:null };
     let lastSig = '', ticks = 0, updates = 0;
     const tick = () => {
       ticks++;
@@ -10750,6 +10922,22 @@ init();
     },
     get methodMap(){
       return window.__cockpitMethod ? Object.assign({}, window.__cockpitMethod) : null;
+    },
+    // v0.9.68 · 方法地图可点图元的屏幕坐标（只读诊断，供交互回归定位）
+    get methodPickPoints(){
+      const out = [];
+      if (typeof _methodGroup === 'undefined' || !_methodGroup || !_methodData) return out;
+      camera.updateMatrixWorld();
+      for (const o of journeyOrbs){
+        if (!o.userData.methodPick) continue;
+        const wp = new THREE.Vector3(); o.getWorldPosition(wp);
+        const p = wp.clone().project(camera);
+        out.push(Object.assign({}, o.userData.methodPick, {
+          x: Math.round((p.x + 1) * innerWidth / 2),
+          y: Math.round((1 - p.y) * innerHeight / 2),
+        }));
+      }
+      return out;
     },
     get spaceSceneDump(){
       const out = [];

@@ -291,7 +291,8 @@ def project(jsonl_path, tail_intents=6):
         for r in g["rounds"]:
             for d in r["decisions"]:
                 for rej in d["rejected"]:
-                    crossroads.append({"round": r["seq"], "decisionSeq": d["seq"], "label": rej})
+                    crossroads.append({"round": r["seq"], "decisionSeq": d["seq"], "label": rej,
+                                       "question": d["question"], "chosen": d["chosen"]})
         stages.append({
             "id": sid, "index": idx, "name": name, "subtitle": subtitle,
             "seqFrom": seqs[0], "seqTo": seqs[-1], "rounds": len(seqs),
