@@ -1,6 +1,6 @@
-// v0.9.72 · 易忽略环节提醒回归：
-// 从真实会话确定性推得的盲点（视野外/无确认推进/重复回来/未选之路）在 3D 内琥珀突出、
-// 点一下展开真实证据，零新按钮、零编造；ICE Pi 推流下不虚构决策类提醒。
+// v0.9.72/74 · 易忽略环节提醒回归：
+// 从真实会话确定性推得的盲点（视野外/无确认推进/重复回来/未选之路）在 2D 思维纲领琥珀突出、
+// 点一下展开真实证据并联动 3D 所属阶段，零新按钮、零编造；ICE Pi 推流下不虚构决策类提醒。
 const { chromium } = require('C:/Users/smith/WorkBuddy/2026-11-03-19-18-08/agent-3d-cockpit/node_modules/playwright-core');
 const { resolveChromePath } = require('D:/code/ai/agent-3d-cockpit-research/prototype/chrome_helper.js');
 
@@ -42,32 +42,36 @@ const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
 
   const init = await p.evaluate(() => ({
     m: window.__cockpitMethod,
-    pts: window.__cockpit.methodPickPoints,
+    chips: [...document.querySelectorAll('#mmOutline .mo-spot')].map(el => {
+      const r = el.getBoundingClientRect();
+      return { text: el.textContent, x: r.x, y: r.y, w: r.width, h: r.height };
+    }),
     tmRight: document.getElementById('tmPanel').getBoundingClientRect().right,
     hint: document.getElementById('mmHint').innerText,
     hintVisible: getComputedStyle(document.getElementById('mmHint')).display !== 'none',
     detailBtns: document.querySelectorAll('#mmDetail button').length,
   }));
-  const bp = init.pts.filter(x => x.type === 'blind');
-  ok('3D 中盲点数量与后端逐项同源',
+  const bp = init.chips;
+  ok('2D 思维纲领中盲点数量与后端逐项同源',
      bp.length === spots.length && init.m.blindSpots.length === spots.length
-     && bp.every(x => spots.some(b => b.label === x.label)),
-     JSON.stringify(bp.map(x => x.label)));
-  ok('盲点全部落在侧栏右侧可见可点区',
-     bp.length > 0 && bp.every(x => x.x > init.tmRight + 10 && x.x < 1430
-       && x.y > 60 && x.y < 860),
-     JSON.stringify(bp.map(x => [x.label, Math.round(x.x), Math.round(x.y)])));
-  ok('一行提示说明琥珀色含义，零新按钮阵列',
-     init.hintVisible && /琥珀色/.test(init.hint) && init.detailBtns === 1, init.hint);
+     && bp.every((x, i) => x.text.includes(spots[i].label + ' · ' + spots[i].title)),
+     JSON.stringify(bp.map(x => x.text)));
+  ok('盲点全部落在 2D 纲领区可见可点',
+     bp.length > 0 && bp.every(x => x.w > 0 && x.h > 0 && x.x >= 0 && x.x + x.w <= init.tmRight + 2),
+     JSON.stringify(bp.map(x => [x.text, Math.round(x.x), Math.round(x.y)])));
+  ok('一行极简引导，零新按钮阵列',
+     init.hintVisible && /点阶段看证据/.test(init.hint) && /拖动转视角/.test(init.hint)
+     && init.detailBtns === 1, init.hint);
   ok('视野起点标注真实轮次',
      init.m.labels.some(l => l === '视野起点 · 第 ' + api.stats.inViewFrom + ' 轮'),
      JSON.stringify(init.m.labels.slice(0, 6)));
 
-  // 三类核心提醒点击展开真实证据，且琥珀高亮
-  for (const id of ['out-of-view', 'silent-run', 'repeated-stage', 'roads-not-taken']) {
-    const b = byId[id];
-    const pt = bp.find(x => x.label === b.label);
-    await p.mouse.click(pt.x, pt.y);
+  // 每条提醒点击展开真实证据，且琥珀高亮、联动 chip 所属 3D 阶段（自洽，不依赖外部两次快照）
+  for (let i = 0; i < bp.length; i++) {
+    const chip = p.locator('#mmOutline .mo-spot').nth(i);
+    const label = bp[i].text.split(' · ')[0];
+    const stageIdx = Number(await chip.getAttribute('data-si'));
+    await chip.click();
     await p.waitForTimeout(180);
     const d = await p.evaluate(() => ({
       show: document.getElementById('mmDetail').classList.contains('show'),
@@ -76,24 +80,18 @@ const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
       body: document.getElementById('mmBody').innerText,
       hot: document.getElementById('mmTag').classList.contains('hot')
         && document.getElementById('mmTitle').classList.contains('hot'),
+      v: window.__cockpit.methodVisualState,
+      focusStage: window.__cockpitMethod.focusStage,
     }));
-    ok('点「' + b.label + '」展开真实证据',
-       d.show && d.hot && d.tag === '提醒 · 易忽略环节' && d.title === b.label
-       && d.body.includes(esc(b.hint)) && d.body.includes(esc(b.evidence)),
-       JSON.stringify(d).slice(0, 240));
-    await p.mouse.click(pt.x, pt.y);  // 再点收起
-    await p.waitForTimeout(120);
+    ok('点「' + label + '」展开真实证据并联动阶段',
+       d.show && d.hot && d.tag === '提醒 · 易忽略环节' && d.title === label
+       && /证据：/.test(d.body) && /关联阶段：/.test(d.body)
+       && d.focusStage === stageIdx
+       && d.v.orbs.some(o => o.stage === stageIdx && o.scale > 1.1),
+       JSON.stringify({ title: d.title, focus: d.focusStage, stageIdx, body: d.body.slice(0, 140) }));
+    await p.click('#mmClose');
+    await p.waitForTimeout(100);
   }
-
-  // hover 盲点点亮所属阶段并淡化其余
-  const hp = bp[0];
-  await p.mouse.move(hp.x, hp.y);
-  await p.waitForTimeout(180);
-  const hv = await p.evaluate(() => ({ m: window.__cockpitMethod, v: window.__cockpit.methodVisualState }));
-  ok('hover 盲点点亮所属阶段', hv.m.hover === hp.label && hv.m.focusStage >= 0
-     && hv.v.orbs.some(o => o.stage === hv.m.focusStage && o.scale > 1.1),
-     JSON.stringify({ hover: hv.m.hover, focus: hv.m.focusStage }));
-  await p.mouse.move(700, 120);
 
   // ICE Pi 推流：不虚构决策类盲点
   await p.goto(BASE + '/?ice=1', { waitUntil: 'domcontentloaded' });

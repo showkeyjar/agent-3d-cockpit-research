@@ -68,18 +68,15 @@ async function waitRuns(page, timeoutMs){
      st.method.branches + ' vs ' + map.stats.roadsNotTaken);
   ok('机位仍守轨道不变量', Math.abs(st.anchor + Math.PI/2) < 1e-6, String(st.anchor));
 
-  // 4) 3D 内嵌路牌：阶段名 + 视野起点 + 未选之路 + 此刻（与真实主信号同源）
+  // 4) v0.9.74 · 3D 只留主干路牌：阶段名 + 视野起点 + 此刻；其余语义归 2D 纲领
   const need = map.stages.map(s => s.name).concat(
-    ['视野起点 · 第 ' + map.stats.inViewFrom + ' 轮', '未选之路'],
-    (map.blindSpots || []).map(b => b.label));
+    ['视野起点 · 第 ' + map.stats.inViewFrom + ' 轮', '此刻']);
   ok('3D 阶段与锚点齐备', need.every(x => st.labels.includes(x)), JSON.stringify(st.labels));
   const nowTool = (map.activeTools || []).slice(-1)[0] || '显影';
-  ok('此刻锚点与当前思维工具同源', st.labels.includes('此刻 · ' + nowTool),
-     JSON.stringify({ nowTool, labels: st.labels }));
-  const usedToolNames = new Set((map.toolSpectrum || []).map(t => t.name));
-  const toolLabels = st.labels.filter(x => usedToolNames.has(x));
-  ok('工具路牌全部来自真实工具谱系', toolLabels.length >= 3 && toolLabels.every(x => usedToolNames.has(x)),
-     JSON.stringify(toolLabels));
+  const spotLabels = new Set((map.blindSpots || []).map(b => b.label));
+  ok('3D 路牌已降噪（无工具/盲点/未选之路标签）',
+     st.labels.every(l => need.includes(l)) && !st.labels.some(l => spotLabels.has(l) || l === '未选之路'),
+     JSON.stringify(st.labels));
 
   // 5) 持续跟随心跳：轮询计数递增，无变化时不重绘
   const t0 = st.method.ticks || 0, u0 = st.method.updates || 0;
@@ -106,13 +103,14 @@ async function waitRuns(page, timeoutMs){
   ok('默认主视图已是阶段 × 工具谱系', main.method.stages === map.stages.length
      && JSON.stringify(main.method.stageNames) === JSON.stringify(map.stages.map(s => s.name)),
      JSON.stringify(main.method.stageNames));
-  ok('默认主视图 3D 路牌同源', need.every(x => main.labels.includes(x)), JSON.stringify(main.labels));
+  ok('默认主视图 3D 路牌同源', need.every(x => main.labels.includes(x))
+     && main.labels.every(l => need.includes(l)), JSON.stringify(main.labels));
   ok('思考地图侧栏与零文字模式分离', main.tm === 'flex' && main.space === 'none',
      JSON.stringify([main.tm, main.space]));
   ok('默认主视图仍守轨道不变量', Math.abs(main.anchor + Math.PI/2) < 1e-6, String(main.anchor));
 
   await p.goto(BASE + '/?stream=auto&tail=6&tools=2&map=1&method=0', { waitUntil: 'domcontentloaded' });
-  await waitRuns(p, 12000);
+  await waitRuns(p, 25000);   // 当前会话 jsonl 已 29MB，后端全量读取约 5s/次
   const legacy3d = await p.evaluate(() => ({
     runs: window.__cockpitReplay ? window.__cockpitReplay.state.runs.length : 0,
     method: window.__cockpitMethod,
@@ -123,7 +121,7 @@ async function waitRuns(page, timeoutMs){
 
   // 7) 旧视图与 brief 视图不受影响
   await p.goto(BASE + '/?stream=auto&map=1&tail=6&tools=2&brief=0', { waitUntil: 'domcontentloaded' });
-  for (let i = 0; i < 30; i++){
+  for (let i = 0; i < 60; i++){
     const disp = await p.evaluate(() => getComputedStyle(document.getElementById('tmPanel')).display);
     if (disp === 'flex') break;
     await p.waitForTimeout(400);
@@ -161,10 +159,9 @@ async function waitRuns(page, timeoutMs){
   ok('最简 URL 无需 map=1 即出决策轨迹', ix.mode === 'method-mode'
      && ix.tmRight > 0 && ix.chromeHidden && ix.oldButtonsHidden,
      JSON.stringify({ mode: ix.mode, chromeHidden: ix.chromeHidden, oldButtonsHidden: ix.oldButtonsHidden }));
-  ok('一行极简引导', ix.hintShown && /琥珀色/.test(ix.hint) && /拖动转视角/.test(ix.hint)
-     && /点任意节点看证据/.test(ix.hint),
+  ok('一行极简引导', ix.hintShown && /点阶段看证据/.test(ix.hint) && /拖动转视角/.test(ix.hint),
      JSON.stringify([ix.hintShown, ix.hint]));
-  ok('3D 图元全部可点且未被侧栏遮挡', ix.pickables > 8
+  ok('3D 图元只有阶段站台且未被侧栏遮挡', ix.pickables === map.stages.length
      && ix.pts.length === ix.pickables
      && ix.pts.every(x => x.x > ix.tmRight + 10 && x.x < 1430 && x.y > 60 && x.y < 840),
      JSON.stringify({ tmRight: ix.tmRight, pickables: ix.pickables,
@@ -196,30 +193,29 @@ async function waitRuns(page, timeoutMs){
   await p.waitForTimeout(200);
   ok('再点同一图元收起', !(await p.evaluate(() => document.getElementById('mmDetail').classList.contains('show'))));
 
-  const toolPt = ix.pts.find(x => x.type === 'tool' && x.x < 1000);
-  await p.mouse.click(toolPt.x, toolPt.y);
+  // v0.9.74 · 工具谱系与未选之路已移入 2D 思维纲领，点击同样展开同源证据卡
+  await p.locator('#mmOutline .mo-chip[data-mo="tool"]').first().click();
   await p.waitForTimeout(200);
   const d2 = await p.evaluate(() => ({
     show: document.getElementById('mmDetail').classList.contains('show'),
     title: document.getElementById('mmTitle').textContent,
     body: document.getElementById('mmBody').innerText,
   }));
-  ok('点思维工具展开证据轮次', d2.show && d2.title === toolPt.label
-     && /证据轮次/.test(d2.body) && /证据来源/.test(d2.body), JSON.stringify(d2).slice(0, 220));
+  ok('2D 点思维工具展开证据轮次', d2.show && /证据轮次/.test(d2.body)
+     && /证据来源/.test(d2.body), JSON.stringify(d2).slice(0, 220));
 
   await p.mouse.click(700, 120);   // 点空白收起
   await p.waitForTimeout(200);
   ok('点空白收起详情卡', !(await p.evaluate(() => document.getElementById('mmDetail').classList.contains('show'))));
 
-  const roadPt = ix.pts.find(x => x.type === 'roadNot' && x.x < 1000);
-  await p.mouse.click(roadPt.x, roadPt.y);
+  await p.locator('#mmOutline .mo-chip.not').first().click();
   await p.waitForTimeout(200);
   const d3 = await p.evaluate(() => ({
     show: document.getElementById('mmDetail').classList.contains('show'),
     title: document.getElementById('mmTitle').textContent,
     body: document.getElementById('mmBody').innerText,
   }));
-  ok('点未选之路看到当时问题与最终选择', d3.show && d3.title === roadPt.label
+  ok('2D 点未选之路看到当时问题与最终选择', d3.show && /未选之路 ×\d+/.test(d3.title)
      && /当时的问题/.test(d3.body) && /最终选了/.test(d3.body), JSON.stringify(d3).slice(0, 260));
 
   // 9) v0.9.70 · 3D 场景内互动：hover 点亮、点选阶段聚焦、拖拽视角不被重绘弹回、双击空白回全景

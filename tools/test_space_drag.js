@@ -22,7 +22,7 @@ const state = p => p.evaluate(() => ({
   const errs = [];
   p.on('pageerror', e => errs.push(e.message));
   await p.goto(SPACE, { waitUntil: 'domcontentloaded' });
-  await p.waitForFunction(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0, null, { timeout: 15000 });
+  await p.waitForFunction(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0, null, { timeout: 30000 });
   await p.waitForTimeout(400);
 
   // 1) 默认全景：机位与旧版一致，轨道不变量仍在
@@ -88,7 +88,7 @@ const state = p => p.evaluate(() => ({
 
   // 7) 默认主视图（带思考地图侧栏）同样可拖
   await p.goto(BASE + '/?stream=auto&tail=6&tools=2&map=1', { waitUntil: 'domcontentloaded' });
-  await p.waitForFunction(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0, null, { timeout: 15000 });
+  await p.waitForFunction(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0, null, { timeout: 30000 });
   await p.waitForTimeout(300);
   const m0 = await state(p);
   await p.mouse.move(1000, 450);
