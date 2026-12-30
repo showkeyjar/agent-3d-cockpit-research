@@ -1494,7 +1494,7 @@ body.immersive #immersiveHud{display:block;opacity:1;}
 </div>
 
 <!-- v0.9.68/69 · 方法地图交互详情卡：点一下展开、再点一下或点 × 收起，无快捷键与按钮阵列 -->
-<div id="mmHint">琥珀色 = 你可能没留意的环节 · 点任意节点看证据</div>
+<div id="mmHint">琥珀色 = 你可能没留意的环节 · 拖动转视角、点任意节点看证据</div>
 <div id="mmDetail" role="dialog" aria-label="方法地图证据">
   <div class="mm-dh"><b id="mmTitle">—</b><span class="mm-tag" id="mmTag">只读证据</span>
     <button id="mmClose" title="收起">×</button></div>
@@ -2422,7 +2422,34 @@ function resetCamera(){
   cam.panT.set(0, 0, 0);
 }
 
-let drag = null;          // {id, x, y, downX, downY, mode}
+// v0.9.73 · 方法地图 3D 自由轨道相机（仅 METHOD_3D 生效）
+// 默认姿态与旧全景像素级一致：机位 (0,1.35,11.5) → 注视 _spaceFocus(0,4.2,-14)。
+// 旅程模式仍守「机位钉在路面正上方」不变量，两套姿态互不干扰。
+const SPACE_CAM_HOME = { target:[0, 4.2, -14], yaw: Math.PI / 2, pitch: Math.atan2(1.35 - 4.2, 25.5), dist: Math.hypot(25.5, 4.2 - 1.35) };
+const spaceCam = {
+  yaw: SPACE_CAM_HOME.yaw, pitch: SPACE_CAM_HOME.pitch, dist: SPACE_CAM_HOME.dist,
+  tYaw: SPACE_CAM_HOME.yaw, tPitch: SPACE_CAM_HOME.pitch, tDist: SPACE_CAM_HOME.dist,
+  target: new THREE.Vector3(...SPACE_CAM_HOME.target),
+  tTarget: new THREE.Vector3(...SPACE_CAM_HOME.target),
+  manual: false,
+};
+// 仅 bootSpace() 激活的方法地图（?stream / ?space=1 / ?ice=1）启用自由相机；
+// 普通首页仍守「机位钉在路面正上方」的旅程轨道不变量。
+let SPACE_FREE_CAM = false;
+function spacePitchMin(){
+  const v = (0.8 - spaceCam.tTarget.y) / spaceCam.tDist;
+  return Math.asin(Math.max(-0.95, Math.min(0.95, v)));
+}
+function resetSpaceCam(){
+  spaceCam.yaw = spaceCam.tYaw = SPACE_CAM_HOME.yaw;
+  spaceCam.pitch = spaceCam.tPitch = SPACE_CAM_HOME.pitch;
+  spaceCam.dist = spaceCam.tDist = SPACE_CAM_HOME.dist;
+  spaceCam.target.copy(spaceCam.tTarget.set(...SPACE_CAM_HOME.target));
+  spaceCam.manual = false;
+  if (typeof _spaceFocus !== 'undefined' && _spaceFocus) _spaceFocus.copy(spaceCam.target);
+}
+
+let drag = null;          // {id, x, y, downX, downY, mode, space}
 let dragMoved = false;
 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -2431,10 +2458,13 @@ canvas.addEventListener('pointerdown', e => {
   // 徒手转视角 = 手动干预：此后行驶跟拍不再自动改朝向
   manualCamDirty = true;
   _manualHoldUntil = performance.now() + 3000;   // 拖拽期间尊重手动；松手 3 秒后镜头自动回归主轴
+  const _mm = typeof SPACE_FREE_CAM !== 'undefined' && SPACE_FREE_CAM && typeof spaceCam !== 'undefined';
+  if (_mm) spaceCam.manual = true;
   drag = {
     id: e.pointerId, x: e.clientX, y: e.clientY,
     downX: e.clientX, downY: e.clientY,
     mode: (e.button === 2 || e.button === 1 || e.shiftKey) ? 'pan' : 'orbit',
+    space: _mm,
   };
   dragMoved = false;
   try { canvas.setPointerCapture(e.pointerId); } catch(_) {}
@@ -2447,6 +2477,24 @@ canvas.addEventListener('pointermove', e => {
     drag.x = e.clientX; drag.y = e.clientY;
     // 用「从按下点起的累计位移」判定，慢速拖动也不会被误判成单击
     if (Math.hypot(e.clientX - drag.downX, e.clientY - drag.downY) > 5) dragMoved = true;
+    if (drag.space){
+      const s = spaceCam;
+      if (drag.mode === 'orbit'){
+        // 绕阶段谱系中心自由环绕：上拖升高俯视、下拖降低仰视（标准轨道手势）
+        s.tYaw   -= dx * 0.005;
+        s.tPitch  = Math.max(spacePitchMin(), Math.min(0.95, s.tPitch - dy * 0.005));
+      } else {
+        // 右键 / Shift 拖拽 = 平移观察中心（沿相机右向与竖直方向）
+        const k = s.dist * 0.0016;
+        const right = _camRight.set(-Math.sin(s.yaw), 0, Math.cos(s.yaw));
+        s.tTarget.addScaledVector(right, -dx * k);
+        s.tTarget.y += dy * k;
+        s.tTarget.x = Math.max(-40, Math.min(40, s.tTarget.x));
+        s.tTarget.y = Math.max(-6, Math.min(20, s.tTarget.y));
+        s.tTarget.z = Math.max(-45, Math.min(25, s.tTarget.z));
+      }
+      return;
+    }
     if (drag.mode === 'orbit'){
       cam.yawT  -= dx * 0.006;
       cam.pitchT = Math.max(CAM_PITCH_MIN, Math.min(CAM_PITCH_MAX,
@@ -2526,6 +2574,11 @@ canvas.addEventListener('wheel', e => {
   e.preventDefault();
   manualCamDirty = true;   // 滚轮缩放 = 手动干预
   _manualHoldUntil = performance.now() + 3000;   // 缩放后 3 秒自动回归主轴
+  if (typeof SPACE_FREE_CAM !== 'undefined' && SPACE_FREE_CAM && typeof spaceCam !== 'undefined'){
+    spaceCam.manual = true;
+    spaceCam.tDist = Math.max(7, Math.min(65, spaceCam.tDist * (1 + Math.sign(e.deltaY) * 0.12)));
+    return;
+  }
   // v0.9.49：有 -2 到达牌时，拉近下限抬到 ARRIVAL_MIN_VIEW_DIST(3.4)——
   // 否则沉在路面下的结果牌会被俯视挤出视锥下缘，看起来「滚动一下就没了」。
   // 拉远上限不变；无到达牌（纯候选探索态）仍可拉近到 CAM_DIST_MIN(3)。
@@ -9032,25 +9085,44 @@ function animate(){
   // 侧移到路面之外；层数越多、拐弯越多越失控。现在「机位」与「视线」彻底解耦。
   const eyeY = currentPos.y + CY_EYE;
   const lookAhead = isDriving ? 10 : 6.5;
-  // v0.9.28 真·轨道相机：机位沿已走过的轨道折线回退 cam.dist 取点（拐弯贴轨、短段不越界）。
-  // 高度仍钉在司机眼位（用车头所在高度，轨道各点等高），视线方向仍由 cam.yaw 自由控制。
-  const _railCam = _railBack(cam.dist);
-  camera.position.set(_railCam.pos.x, eyeY, _railCam.pos.z);
-  // 视线：从固定机位沿自由视角前探（转头，不挪位）；pitch 只抬注视点，相机高度不动。
-  _camFollowH.set(Math.cos(cam.yaw), 0, Math.sin(cam.yaw));
-  _camFollow.copy(camera.position)
-    .addScaledVector(_camFollowH, cam.dist + lookAhead)
-    .setY(eyeY + Math.sin(cam.pitch) * 6);
-  tryGazeClear();
-  // v0.9.50：注视点收敛提速 d*0.8→d*2.5（~0.5s 内到位）。旧阻尼要数秒才顺向新路段，
-  // 期间候选牌在屏幕上持续漂移——用户/自动化双击的第二击落空（实测第二轮不出发）。
-  // 仍为平滑阻尼（非瞬跳），落位后静止不变量保持；driveTo 落位帧已直接 snap。
-  cam.focus.lerp(_gaze ? _gaze.target : _camFollow, Math.min(1, d * 2.5));
-  _camLook.copy(cam.focus).add(cam.pan);
-  // v0.9.65 · 3D 空间视图：机位仍守轨道不变量，仅把视线注视点对准路网中心，
-  // 避免整个路网挤在画面上方一条窄带里。
-  if (typeof METHOD_3D !== 'undefined' && METHOD_3D && _spaceFocus) _camLook.copy(_spaceFocus);
-  camera.lookAt(_camLook);
+  if (typeof SPACE_FREE_CAM !== 'undefined' && SPACE_FREE_CAM && typeof spaceCam !== 'undefined' && _spaceFocus){
+    // v0.9.73 · 方法地图 3D 自由轨道相机：绕谱系中心环绕/平移/缩放，拖拽姿态持久保留。
+    // 旅程模式的轨道相机公式完全不动，camAnchorYaw 仍为 -π/2（不变量不破）。
+    const s = spaceCam, sd = Math.min(1, d * 2.0);
+    s.tPitch = Math.max(spacePitchMin(), Math.min(0.95, s.tPitch));  // 相机永不钻到地面下
+    s.yaw   += (s.tYaw   - s.yaw)   * sd;
+    s.pitch += (s.tPitch - s.pitch) * sd;
+    s.dist  += (s.tDist  - s.dist)  * sd;
+    _spaceFocus.lerp(s.tTarget, sd);
+    const cp = Math.cos(s.pitch), sp = Math.sin(s.pitch);
+    camera.position.set(
+      _spaceFocus.x + Math.cos(s.yaw) * cp * s.dist,
+      _spaceFocus.y + sp * s.dist,
+      _spaceFocus.z + Math.sin(s.yaw) * cp * s.dist
+    );
+    _camLook.copy(_spaceFocus);
+    camera.lookAt(_camLook);
+  } else {
+    // v0.9.28 真·轨道相机：机位沿已走过的轨道折线回退 cam.dist 取点（拐弯贴轨、短段不越界）。
+    // 高度仍钉在司机眼位（用车头所在高度，轨道各点等高），视线方向仍由 cam.yaw 自由控制。
+    const _railCam = _railBack(cam.dist);
+    camera.position.set(_railCam.pos.x, eyeY, _railCam.pos.z);
+    // 视线：从固定机位沿自由视角前探（转头，不挪位）；pitch 只抬注视点，相机高度不动。
+    _camFollowH.set(Math.cos(cam.yaw), 0, Math.sin(cam.yaw));
+    _camFollow.copy(camera.position)
+      .addScaledVector(_camFollowH, cam.dist + lookAhead)
+      .setY(eyeY + Math.sin(cam.pitch) * 6);
+    tryGazeClear();
+    // v0.9.50：注视点收敛提速 d*0.8→d*2.5（~0.5s 内到位）。旧阻尼要数秒才顺向新路段，
+    // 期间候选牌在屏幕上持续漂移——用户/自动化双击的第二击落空（实测第二轮不出发）。
+    // 仍为平滑阻尼（非瞬跳），落位后静止不变量保持；driveTo 落位帧已直接 snap。
+    cam.focus.lerp(_gaze ? _gaze.target : _camFollow, Math.min(1, d * 2.5));
+    _camLook.copy(cam.focus).add(cam.pan);
+    // v0.9.65 · 3D 空间视图：机位仍守轨道不变量，仅把视线注视点对准路网中心，
+    // 避免整个路网挤在画面上方一条窄带里。
+    if (typeof METHOD_3D !== 'undefined' && METHOD_3D && _spaceFocus) _camLook.copy(_spaceFocus);
+    camera.lookAt(_camLook);
+  }
 
   // v0.9.53：移除 F3.6b 行驶相机颠簸（camera.y += sin(t*18)*bob）。
   //   用户 2026-11-23 反馈「不需要抖动、重视体验而非炫酷」——该体感颠簸是纯装饰，
@@ -9624,6 +9696,8 @@ function spaceFrameCamera(n, pts, force){
     cam.dist = cam.distT = 11.5;
     if (_spaceFocus) _spaceFocus.set(0, 4.2, -14);
   }
+  // v0.9.73 · 自由轨道相机：仅双击空白(force=true)回全景；用户拖过则永不弹回
+  if (typeof spaceCam !== 'undefined' && (force || !spaceCam.manual)) resetSpaceCam();
   // 隐藏演示载具/概念风景/「现在」标记等与空间视图无关的物件（含子对象，避免双焦点）
   for (const obj of [agent, nowMarker, sceneryGroup, trailPts]){
     if (obj) obj.traverse(x => { x.visible = false; });
@@ -10600,6 +10674,7 @@ init();
     if (!_methodGroup) return;
     clearMethodSel();
     methodHover(null, null);
+    if (typeof resetSpaceCam === 'function') resetSpaceCam();
     if (typeof spaceFrameCamera === 'function') spaceFrameCamera(null, null, true);
     if (window.__cockpitMethod) window.__cockpitMethod.viewReset = (window.__cockpitMethod.viewReset || 0) + 1;
   }
@@ -10692,6 +10767,7 @@ init();
   }
   document.getElementById('mmClose')?.addEventListener('click', clearMethodSel);
   function bootSpace(){
+    SPACE_FREE_CAM = true;
     const q = new URLSearchParams(location.search);
     const name = (q.get('stream') && q.get('stream') !== 'auto') ? q.get('stream') : 'auto';
     const url = 'http://127.0.0.1:8770/api/method-map/' + encodeURIComponent(name) + '?tail=6';
@@ -11083,6 +11159,17 @@ init();
       if (typeof cam !== 'undefined'){
         out.yaw = cam.yaw; out.pitch = cam.pitch; out.dist = cam.dist;
         out.manualCamDirty = manualCamDirty;
+      }
+      // v0.9.73 · 方法地图自由轨道相机状态（yaw 为视线角：全景=-π/2，与既有断言一致）
+      if (typeof SPACE_FREE_CAM !== 'undefined' && SPACE_FREE_CAM && typeof spaceCam !== 'undefined'){
+        out.yaw = spaceCam.yaw - Math.PI;
+        out.pitch = -spaceCam.pitch;
+        out.dist = spaceCam.dist;
+        out.orbitYaw = spaceCam.yaw;
+        out.orbitPitch = spaceCam.pitch;
+        out.target = _spaceFocus ? _spaceFocus.toArray() : null;
+        out.spaceManual = spaceCam.manual;
+        if (typeof camera !== 'undefined') out.cameraPos = camera.position.toArray();
       }
       if (typeof _methodGroup === 'undefined' || !_methodGroup) return out;
       for (const o of journeyOrbs){

@@ -161,7 +161,8 @@ async function waitRuns(page, timeoutMs){
   ok('最简 URL 无需 map=1 即出决策轨迹', ix.mode === 'method-mode'
      && ix.tmRight > 0 && ix.chromeHidden && ix.oldButtonsHidden,
      JSON.stringify({ mode: ix.mode, chromeHidden: ix.chromeHidden, oldButtonsHidden: ix.oldButtonsHidden }));
-  ok('一行极简引导', ix.hintShown && /琥珀色/.test(ix.hint) && /点任意节点看证据/.test(ix.hint),
+  ok('一行极简引导', ix.hintShown && /琥珀色/.test(ix.hint) && /拖动转视角/.test(ix.hint)
+     && /点任意节点看证据/.test(ix.hint),
      JSON.stringify([ix.hintShown, ix.hint]));
   ok('3D 图元全部可点且未被侧栏遮挡', ix.pickables > 8
      && ix.pts.length === ix.pickables
