@@ -400,6 +400,29 @@ async def replay_runs(name: str):
                         headers={"Cache-Control": "no-store"})
 
 
+# ── v0.9.77 · 只读投影缓存（按源文件 mtime_ns+size 失效）────────────────
+# 会话 jsonl 可达数十 MB，1.5s 轮询全量重读会把页面导航请求饿死
+# （点「空间回放 ↗」/ 决策链抽屉后跳 3D 会卡住）。三个投影器均为确定性纯函数，
+# 输入未变直接复用结果，语义完全一致；文件一有追加即自动重算。
+_PROJECTION_CACHE = {}
+_PROJECTION_LOCK = asyncio.Lock()
+
+
+async def _cached_projection(key, loader):
+    cached = _PROJECTION_CACHE.get(key)
+    if cached is not None:
+        return dict(cached)
+    async with _PROJECTION_LOCK:
+        cached = _PROJECTION_CACHE.get(key)
+        if cached is None:
+            computed = await asyncio.to_thread(loader)
+            if len(_PROJECTION_CACHE) > 9:
+                _PROJECTION_CACHE.clear()
+            _PROJECTION_CACHE[key] = computed
+            cached = computed
+        return dict(cached)
+
+
 # ── v0.9.59 · 真实对话流投影（只读）────────────────────────────────────
 # 3D 驾驶舱 ?stream=<sessionId> 轮询本路由：WorkBuddy 会话 jsonl → 账本 runs。
 # 数据源是 WorkBuddy 自己写的真实事件流，不写会话、不改执行链、不新增完成信号。
@@ -420,7 +443,10 @@ async def session_stream(name: str, tail: int = 6, tools: int = 4):
     tail = max(1, min(12, tail))
     tools = max(0, min(8, tools))
     try:
-        payload = await asyncio.to_thread(project, fp, tail_intents=tail, tools_per_intent=tools)
+        st = fp.stat()
+        key = ('session-stream', str(fp), tail, tools, st.st_mtime_ns, st.st_size)
+        payload = await _cached_projection(key,
+            lambda: project(fp, tail_intents=tail, tools_per_intent=tools))
         payload["ok"] = True
         payload["session"] = name
         payload["sessionFile"] = fp.stem      # auto 模式下告诉前端实际跟随的是哪个会话
@@ -447,7 +473,10 @@ async def thought_map(name: str, tail: int = 6):
         return JSONResponse({"ok": False, "error": "session not found"}, status_code=404)
     tail = max(1, min(12, tail))
     try:
-        payload = await asyncio.to_thread(project_thought_map, fp, tail_intents=tail)
+        st = fp.stat()
+        key = ('thought-map', str(fp), tail, st.st_mtime_ns, st.st_size)
+        payload = await _cached_projection(key,
+            lambda: project_thought_map(fp, tail_intents=tail))
         payload["ok"] = True
         payload["session"] = name
         payload["sessionFile"] = fp.stem
@@ -456,12 +485,12 @@ async def thought_map(name: str, tail: int = 6):
         return JSONResponse({"ok": False, "error": "project failed: " + str(e)}, status_code=500)
 
 
-# ── v0.9.66 · 方法地图投影（只读）────────────────────────────────────────
-# ?space=1 轮询本路由：WorkBuddy 会话 jsonl → 思维工具 × 阶段（每枚带证据轮次）。
+# ── v0.9.66/77 · 方法地图投影（只读）──────────────────────────────────────
+# ?outline=1 / ?space=1 轮询本路由：WorkBuddy 会话 jsonl → 思维工具 × 阶段（每枚带证据轮次）。
 # 与 thought-map 同数据源、同白名单；规则显式确定性，不调用 LLM、不编造。
+# v0.9.77 · 复用 _cached_projection，避免 1.5s 轮询全量重读饿死页面导航。
 @app.get("/api/method-map/{name}")
 async def method_map(name: str, tail: int = 6):
-    import asyncio
     try:
         from method_map import resolve_session_path, project as project_method_map
     except Exception as e:
@@ -474,7 +503,10 @@ async def method_map(name: str, tail: int = 6):
         return JSONResponse({"ok": False, "error": "session not found"}, status_code=404)
     tail = max(1, min(12, tail))
     try:
-        payload = await asyncio.to_thread(project_method_map, fp, tail_intents=tail)
+        st = fp.stat()
+        key = ('method-map', str(fp), tail, st.st_mtime_ns, st.st_size)
+        payload = await _cached_projection(key,
+            lambda: project_method_map(fp, tail_intents=tail))
         payload["ok"] = True
         payload["session"] = name
         payload["sessionFile"] = fp.stem

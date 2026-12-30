@@ -516,6 +516,17 @@
     font-size:11px;color:rgba(160,210,235,.62);letter-spacing:.4px;pointer-events:none;}
   body.method-mode #mmHint{display:block;}
   body.method-mode #mmHint.seen{opacity:0;transition:opacity .4s;}
+  /* v0.9.77 · 默认纯 2D 思维纲领：3D 退为按需空间回放，不再默认占用画布 */
+  body.outline-mode #scene{display:none !important;}
+  body.outline-mode #mmHint{display:none !important;}
+  body.outline-mode #tmPanel{left:50%;transform:translateX(-50%);width:min(880px,94vw);
+    height:auto;max-height:calc(100vh - 88px);}
+  body.outline-mode #tmPanel .mp-body{display:none;}
+  body.outline-mode #mmOutline{flex:1 1 auto;min-height:0;}
+  #viewSwitch{display:none;font-size:10px;color:#5ee0ff;text-decoration:none;
+    border:1px solid rgba(94,224,255,.28);border-radius:5px;padding:2px 7px;margin-left:8px;}
+  #viewSwitch:hover{background:rgba(94,224,255,.12);border-color:rgba(94,224,255,.6);}
+  body.method-mode #viewSwitch{display:inline-block;}
   /* v0.9.68 · 方法地图交互详情卡：点击 3D 阶段/工具/未选之路后按需出现，默认零遮挡 */
   #mmDetail{position:fixed;right:18px;bottom:78px;width:min(380px,42vw);max-height:62vh;
     display:none;flex-direction:column;z-index:35;overflow:hidden;border-radius:12px;
@@ -1518,6 +1529,7 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   <div class="mp-head">
     <b>思考地图 · 决策轨迹</b>
     <span class="mp-badge" id="tmBadge">只读投影</span>
+    <a id="viewSwitch" href="?stream=auto&map=1&tail=6&tools=2">空间回放 ↗</a>
     <button id="tmClose" title="收起">×</button>
   </div>
   <div class="mp-stats" id="tmStats"></div>
@@ -1639,10 +1651,31 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   var p = new URLSearchParams(location.search);
   if (p.get('space') === '1') document.body.classList.add('space-mode');
   else if (p.get('brief') === '1') document.body.classList.add('brief-mode');
+  // v0.9.77 · 纯 2D 思维纲领（?outline=1）：默认不加载 3D，3D 退为按需空间回放
+  else if (p.get('outline') === '1') document.body.classList.add('outline-mode', 'method-mode');
   // v0.9.69 · 方法地图模式（?stream= 且非 method=0）：旧视图胶囊与按钮阵列退出，
   // 只留 3D 谱系 + 点节点看证据
   else if (((p.get('stream') || '') || p.get('ice') === '1') && p.get('method') !== '0')
     document.body.classList.add('method-mode');
+  // 一处文字链接双向切换：纯 2D 纲领 ↔ 按需 3D 空间回放（零按钮阵列）
+  var vs = document.getElementById('viewSwitch');
+  if (vs){
+    var keep = [];
+    ['stream','ice','tail','tools','standalone'].forEach(function(k){
+      var v = p.get(k); if (v) keep.push(k + '=' + encodeURIComponent(v));
+    });
+    if (p.get('outline') === '1'){
+      vs.textContent = '空间回放 ↗';
+      if (!keep.some(function(x){ return x.indexOf('stream=') === 0; })) keep.push('stream=auto');
+      keep.push('map=1');
+      vs.href = '?' + keep.join('&');
+    } else {
+      vs.textContent = '纯 2D 纲领 ↗';
+      if (!keep.some(function(x){ return x.indexOf('stream=') === 0; })) keep.push('stream=auto');
+      keep.push('outline=1');
+      vs.href = '?' + keep.join('&');
+    }
+  }
 })();
 </script>
 <div id="spaceDot"></div>
@@ -9424,7 +9457,9 @@ const METHOD_MAIN = new URLSearchParams(location.search).get('method') !== '0';
 // v0.9.71 · ICE Pi 客户端嵌入模式（?ice=1）：3D 方法地图只由 Pi 推来的真实对话事件驱动，
 // 不轮询 WorkBuddy 会话流，避免两个宿主的数据混源。
 const ICE_MODE = new URLSearchParams(location.search).get('ice') === '1';
-const METHOD_3D = SPACE_MODE || METHOD_MAIN;
+// v0.9.77 · 默认纯 2D 思维纲领（?outline=1）：3D 只在按需「空间回放」时出现
+const OUTLINE_ONLY = new URLSearchParams(location.search).get('outline') === '1';
+const METHOD_3D = !OUTLINE_ONLY && (SPACE_MODE || METHOD_MAIN);
 const _spaceFocus = METHOD_3D ? new THREE.Vector3(0, 2.2, -20) : null;
 function replayParsePayload(text){
   let data;
@@ -10554,6 +10589,24 @@ init();
       });
     });
   }
+  // v0.9.77 · 纯 2D 纲领渲染：复用同一 /api/method-map 投影与证据卡，不创建任何 3D 图元
+  function renderOutlineOnly(d){
+    renderMethodOutline(d);
+    _methodData = d;
+    const stages = (d && d.stages) || [];
+    const prev = window.__cockpitMethod || {};
+    window.__cockpitMethod = {
+      active: true, outlineOnly: true,
+      stages: stages.length, activeStage: d.activeStage || stages.length,
+      activeTools: (d.activeTools || []).slice(),
+      branches: (d.stats && d.stats.roadsNotTaken) || 0,
+      stageNames: stages.map(s => s.name), labels: [],
+      toolNames: (d.toolSpectrum || []).map(t => t.name),
+      blindSpots: (d.blindSpots || []).map(b => ({ id: b.id, label: b.label, title: b.title })),
+      pickables: 0, selected: prev.selected || null,
+      source: d.source || prev.source || 'workbuddy-session',
+    };
+  }
   function renderMethodMap(d){
     if (!METHOD_3D || !d || !Array.isArray(d.stages) || !d.stages.length) return;
     clearMethodGroup();
@@ -10836,7 +10889,7 @@ init();
     if (window.__cockpitMethod) window.__cockpitMethod.selected = pick.label;
   }
   function bootSpace(){
-    SPACE_FREE_CAM = true;
+    SPACE_FREE_CAM = !OUTLINE_ONLY;
     const q = new URLSearchParams(location.search);
     const name = (q.get('stream') && q.get('stream') !== 'auto') ? q.get('stream') : 'auto';
     const url = 'http://127.0.0.1:8770/api/method-map/' + encodeURIComponent(name) + '?tail=6';
@@ -10854,7 +10907,7 @@ init();
           (s.tools || []).map(t => t.name), (s.crossroads || []).length])]);
       if (sig === lastSig) return false;
       lastSig = sig; updates++;
-      renderMethodMap(d);
+      if (OUTLINE_ONLY) renderOutlineOnly(d); else renderMethodMap(d);
       window.__cockpitMethod.updates = updates;
       window.__cockpitMethod.ticks = ticks;
       window.__cockpitMethod.lastSync = Date.now();
@@ -10882,8 +10935,13 @@ init();
     tick();
     setInterval(tick, 1500);
   }
-  // v0.9.67 · 默认主视图（真实对话流）、零文字 space 模式与 ICE Pi 嵌入共用同一 3D 方法地图
-  if (SPACE_MODE || ICE_MODE || (METHOD_MAIN && new URLSearchParams(location.search).get('stream'))) bootSpace();
+  // v0.9.77 · 纯 2D 模式下画布隐藏，点空白收起详情卡改由 document 承担
+  if (OUTLINE_ONLY) document.addEventListener('click', e => {
+    if (!e.target.closest('#mmDetail') && !e.target.closest('[data-mo]')) clearMethodSel();
+  });
+  // v0.9.67/77 · 默认主视图（真实对话流）、零文字 space 模式、ICE Pi 嵌入与纯 2D 纲领
+  // 共用同一 /api/method-map 投影；仅 OUTLINE_ONLY 不创建 3D 图元
+  if (OUTLINE_ONLY || SPACE_MODE || ICE_MODE || (METHOD_MAIN && new URLSearchParams(location.search).get('stream'))) bootSpace();
 
   /* ─────────────────────────────────────────────
      v0.9.63 · 一屏「此刻」（?brief=1）

@@ -96,7 +96,8 @@ async function waitRuns(page, timeoutMs){
   //    ?method=0 可回退旧 Q/T/A 事件球带；思考地图侧栏与零文字模式分离。
   await p.goto(BASE + '/?stream=auto&tail=6&tools=2&map=1', { waitUntil: 'domcontentloaded' });
   for (let i = 0; i < 40; i++){
-    const ready = await p.evaluate(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0);
+    const ready = await p.evaluate(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0
+      && document.getElementById('tmPanel').classList.contains('show'));
     if (ready) break;
     await p.waitForTimeout(400);
   }

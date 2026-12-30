@@ -45,7 +45,7 @@ thinking-map 是注册在 `~/.workbuddy/mcp.json` 的本地 stdio MCP server（�
 1. `ToolSearch` → `DeferExecuteTool` 调 `session_report_auto()`（零入参）。
 2. 在对话里给出决策骨架摘要：已选 / 未选之路 / 真实工具证据 / 视野边界，并附诚实边界。
 3. 用户在显式提供了 runs JSON 时，改走 `session_report`，并默认 `persist=false`（只读）。
-4. 仅当 8770 后端在跑（`curl -s --noproxy '*' -o /dev/null -w "%{http_code}" http://127.0.0.1:8770/` = 200）且用户明确要看图形时，才按需打开 `http://127.0.0.1:8770/?stream=auto&map=1&tail=6&tools=2&reopen=<当前Unix秒>`；若用户已开独立常驻窗口则不必再弹。
+4. 仅当 8770 后端在跑（`curl -s --noproxy '*' -o /dev/null -w "%{http_code}" http://127.0.0.1:8770/` = 200）且用户明确要看图形时，才按需打开 `http://127.0.0.1:8770/?stream=auto&outline=1&tail=6&tools=2&reopen=<当前Unix秒>`（默认纯 2D 思维纲领，点右上「空间回放 ↗」才进 3D）；若用户已开独立常驻窗口则不必再弹。
 
 ## 五、诚实边界（不可回退）
 

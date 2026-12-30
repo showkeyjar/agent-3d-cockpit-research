@@ -113,11 +113,10 @@ def open_standalone_window() -> bool:
     chrome = next((p for p in CHROME_CANDIDATES if Path(p).is_file()), None)
     if not chrome:
         return False
-    # v0.9.74 · 2D 思维纲领 + 3D 降噪主干：
-    # 左侧 2D 承载阶段×工具谱系 / 未选之路 / 易忽略环节，3D 只留干净的主干路径与「此刻」；
-    # 点任意节点或 2D 行看真实证据、拖动转视角、双击空白回全景。?space=1 仍可切零文字纯 3D。
-    # tail=6 / tools=2 为默认值，URL 不必显式携带；旧视图 ?brief=0、?brief=1 均保留。
-    url = BASE + "/?stream=auto&standalone=1"
+    # v0.9.77 · 默认纯 2D 思维纲领（?outline=1）：阶段×工具谱系 / 未选之路 / 易忽略环节
+    # 一眼扫完，不加载 3D；点右上「空间回放 ↗」才按需进入 3D 主干路径（可拖拽观察）。
+    # tail=6 / tools=2 为默认值，URL 不必显式携带；旧视图 ?space=1、?brief=0/1 均保留。
+    url = BASE + "/?stream=auto&outline=1&standalone=1"
     args = [
         chrome,
         "--app=" + url,
@@ -159,16 +158,16 @@ def main() -> int:
 
     print(f"[2/3] LLM 8083 状态: {llm_status()}")
     if standalone:
-        print(f"[3/3] 打开独立常驻窗口: {BASE}/?stream=auto&standalone=1")
+        print(f"[3/3] 打开独立常驻窗口: {BASE}/?stream=auto&outline=1&standalone=1")
         if not open_standalone_window():
             print("      未找到 Chrome，回退默认浏览器普通标签页。")
             try:
-                webbrowser.open(BASE + "/?stream=auto&standalone=1")
+                webbrowser.open(BASE + "/?stream=auto&outline=1&standalone=1")
             except Exception:
                 pass
         else:
             print("      已启动独立窗口（隔离 profile，关掉日常 Chrome 不影响它）。")
-            print("      2D 思维纲领 + 3D 降噪主干，每 1.5s 跟随真实对话流；点节点/行看证据，拖动转视角。")
+            print("      默认纯 2D 思维纲领，每 1.5s 跟随真实对话流；点行看证据，点「空间回放 ↗」按需进 3D。")
     else:
         print(f"[3/3] 打开驾驶舱: {BASE}/")
         try:
