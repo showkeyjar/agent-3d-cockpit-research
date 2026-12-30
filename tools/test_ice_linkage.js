@@ -31,9 +31,13 @@ function post(runs){
 (async () => {
   // 1) ICE 控制台侧：URL 切到 ?ice=1、iframe onload 重推已有对话、CRLF 保真
   const src = fs.readFileSync(CONSOLE, 'utf8');
-  ok('控制台 iframe 三处入口均带 ?ice=1',
-     (src.match(/BACKEND \+ "\/\?ice=1&t=" \+ Date\.now\(\)/g) || []).length === 3);
-  ok('iframe onload 重推真实对话事件', /\$\("cockpit"\)\.onload = \(\) => \{ if \(cockpitLoaded\) pushLiveRuns\(true\); \}/.test(src));
+  // v0.9.78 · 三处入口收拢到 cockpitUrl()，统一带 ?ice=1 与当前宿主主题
+  ok('控制台 iframe 三处入口均带 ?ice=1 与宿主主题',
+     (src.match(/\$\("cockpit"\)\.src = cockpitUrl\(\)/g) || []).length === 3
+     && /function cockpitUrl\(\)[\s\S]{0,160}\?ice=1&theme=ice-/.test(src)
+     && src.includes('host:theme-query'));
+  ok('iframe onload 推主题并重推真实对话事件',
+     /\$\("cockpit"\)\.onload = \(\) => \{ pushThemeToCockpit\(\); if \(cockpitLoaded\) pushLiveRuns\(true\); \}/.test(src));
   ok('ICE 控制台 CRLF 行尾保真', src.split('\r\n').length === src.split('\n').length);
 
   // 2) 后端投影路由：与 method_map.project 同源、拒绝非法载荷

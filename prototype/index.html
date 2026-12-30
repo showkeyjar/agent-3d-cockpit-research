@@ -11,9 +11,73 @@
     --orange:#ffb13d; --blue:#4fa8ff;
     --panel:rgba(8,12,28,0.55); --border:rgba(90,140,255,0.18);
     --text:#e8f1ff; --muted:#6a7da8;
+    /* v0.9.78 · 宿主自适应语义配色层：无宿主信号时与既有深蓝青完全一致。
+       任何调用方（WorkBuddy / ICE Pi / DSH / 独立窗口）可经 ?theme= / postMessage
+       host:theme 传入自身 token，直接覆盖这些变量，无需改前端代码。 */
+    --bg:#02030a; --bg-solid:#02030a; --panel-solid:rgba(9,10,26,.95);
+    --panel-border:rgba(167,139,250,.32);
+    --text-strong:#dbe7ff; --text-bright:#e5f8ff;
+    --hot:#ffb454; --violet:#a78bfa; --dim:#33617e; --dim-orb:#4c7796;
+    --dim-label:#7fa0bd; --ground:#2a4a63;
+    --chip-bg:rgba(94,224,255,.08); --chip-border:rgba(94,224,255,.24);
+    --chip-text:#a8d8ec; --spot-bg:rgba(255,180,84,.08);
+    --detail-bg:rgba(6,11,26,.94); --detail-border:rgba(94,224,255,.28);
+    --hint:rgba(160,210,235,.62); --soft-bg:rgba(255,255,255,.04);
+    --shadow:rgba(0,0,0,.55); --label-bg:rgba(5,10,22,.82);
+    --orb-core:#ffffff;
+  }
+  /* ICE Pi 控制台三套主题（token 与其 :root / body[data-theme] 同源） */
+  html[data-theme="ice-dark"]{
+    --bg:#0D0F10; --bg-solid:#0D0F10; --panel:rgba(19,22,26,.82); --panel-solid:rgba(19,22,26,.96);
+    --border:rgba(232,231,226,.10); --panel-border:rgba(232,231,226,.14);
+    --text:#E7E6E1; --muted:#A1A6AC; --text-strong:#E7E6E1; --text-bright:#F3F2EE;
+    --cyan:#8FB4BF; --green:#7FA383; --hot:#C6A15B; --violet:#8FB4BF;
+    --dim:#4A545A; --dim-orb:#5E6A70; --dim-label:#8A9099; --ground:#2A3136;
+    --chip-bg:rgba(143,180,191,.10); --chip-border:rgba(143,180,191,.26); --chip-text:#B7CFD6;
+    --spot-bg:rgba(198,161,91,.10); --detail-bg:rgba(25,29,34,.96);
+    --detail-border:rgba(143,180,191,.28); --hint:rgba(161,166,172,.7);
+    --soft-bg:rgba(232,231,226,.04); --shadow:rgba(0,0,0,.6);
+    --label-bg:rgba(19,22,26,.90); --orb-core:#CFE0E5;
+  }
+  html[data-theme="ice-light"]{
+    --bg:#F3F1EC; --bg-solid:#F3F1EC; --panel:rgba(251,250,247,.90); --panel-solid:rgba(251,250,247,.97);
+    --border:rgba(28,31,34,.14); --panel-border:rgba(28,31,34,.16);
+    --text:#1C1F22; --muted:#5C6369; --text-strong:#1C1F22; --text-bright:#121517;
+    --cyan:#2F6E7E; --green:#45744F; --hot:#7F6023; --violet:#2F6E7E;
+    --dim:#9AA9AC; --dim-orb:#8DA0A5; --dim-label:#5C6369; --ground:#B9C4C6;
+    --chip-bg:rgba(47,110,126,.08); --chip-border:rgba(47,110,126,.25); --chip-text:#245562;
+    --spot-bg:rgba(127,96,35,.09); --detail-bg:rgba(255,255,255,.97);
+    --detail-border:rgba(47,110,126,.26); --hint:rgba(92,99,105,.78);
+    --soft-bg:rgba(28,31,34,.04); --shadow:rgba(28,31,34,.14);
+    --label-bg:rgba(251,250,247,.92); --orb-core:#2F6E7E;
+  }
+  html[data-theme="ice-amber"]{
+    --bg:#12100C; --bg-solid:#12100C; --panel:rgba(26,23,18,.84); --panel-solid:rgba(26,23,18,.96);
+    --border:rgba(232,231,226,.10); --panel-border:rgba(232,231,226,.14);
+    --text:#E7E6E1; --muted:#A9A29A; --text-strong:#E7E6E1; --text-bright:#F4ECDC;
+    --cyan:#C6A15B; --green:#7FA383; --hot:#D9A65A; --violet:#C6A15B;
+    --dim:#5A4C36; --dim-orb:#6E5C41; --dim-label:#A9A29A; --ground:#3B3225;
+    --chip-bg:rgba(198,161,91,.10); --chip-border:rgba(198,161,91,.28); --chip-text:#D8BB8B;
+    --spot-bg:rgba(217,166,90,.10); --detail-bg:rgba(32,28,22,.96);
+    --detail-border:rgba(198,161,91,.28); --hint:rgba(169,162,154,.72);
+    --soft-bg:rgba(232,231,226,.04); --shadow:rgba(0,0,0,.6);
+    --label-bg:rgba(26,23,18,.90); --orb-core:#E7D3AA;
+  }
+  /* WorkBuddy 浅色宿主 / 独立常驻窗口跟随系统浅色 */
+  html[data-theme="host-light"]{
+    --bg:#F7F8FB; --bg-solid:#F7F8FB; --panel:rgba(255,255,255,.90); --panel-solid:rgba(255,255,255,.97);
+    --border:rgba(30,41,59,.14); --panel-border:rgba(30,41,59,.14);
+    --text:#1E293B; --muted:#64748B; --text-strong:#1E293B; --text-bright:#0F172A;
+    --cyan:#2563EB; --green:#059669; --hot:#B45309; --violet:#6D28D9;
+    --dim:#94A9C4; --dim-orb:#8098B8; --dim-label:#64748B; --ground:#B7C4D6;
+    --chip-bg:rgba(37,99,235,.07); --chip-border:rgba(37,99,235,.22); --chip-text:#1D4ED8;
+    --spot-bg:rgba(180,83,9,.08); --detail-bg:rgba(255,255,255,.97);
+    --detail-border:rgba(37,99,235,.24); --hint:rgba(100,116,139,.8);
+    --soft-bg:rgba(30,41,59,.04); --shadow:rgba(15,23,42,.14);
+    --label-bg:rgba(255,255,255,.94); --orb-core:#2563EB;
   }
   *{box-sizing:border-box;margin:0;padding:0;}
-  html,body{height:100%;overflow:hidden;background:#02030a;color:var(--text);
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
     font-family:"Segoe UI","PingFang SC",system-ui,sans-serif;}
   #scene{position:fixed;top:0;left:0;width:100%;height:100%;display:block;z-index:0;cursor:grab;touch-action:none;}
   #scene:active{cursor:grabbing;}
@@ -35,7 +99,7 @@
   /* ── 标题栏 — 顶部居中 ── */
   #headbar{position:fixed;top:14px;left:50%;transform:translateX(-50%);
     display:flex;align-items:center;gap:8px;pointer-events:none;z-index:10;
-    background:rgba(8,12,28,0.4);padding:6px 18px;border-radius:20px;
+    background:var(--panel);padding:6px 18px;border-radius:20px;
     backdrop-filter:blur(15px);border:1px solid var(--border);}
   /* v0.9.53：标题栏装饰点改静态（原 pulse 2s infinite 是纯装饰呼吸）。
      @keyframes pulse 保留——任务条「执行中/等槽」状态点仍用它表达真实状态。 */
@@ -423,22 +487,26 @@
   /* v0.9.61 · 思考地图：决策骨架（议题/决策/未选之路/依据/视野），非对话复述 */
   #tmPanel{position:fixed;left:16px;top:60px;width:min(440px,36vw);max-height:calc(100vh - 76px);
     z-index:21;display:none;flex-direction:column;pointer-events:auto;border-radius:12px;
-    border:1px solid rgba(167,139,250,.32);
-    background:rgba(9,10,26,.95);backdrop-filter:blur(20px);box-shadow:0 12px 44px rgba(0,0,0,.65);}
+    border:1px solid var(--panel-border);
+    background:var(--panel-solid);backdrop-filter:blur(20px);box-shadow:0 12px 44px var(--shadow);}
   #tmPanel.show{display:flex;}
   #tmPanel .mp-head{display:flex;align-items:center;gap:8px;padding:11px 14px;
     border-bottom:1px solid var(--border);}
-  #tmPanel .mp-head b{font-size:13px;color:#c4b5fd;}
-  #tmPanel .mp-head .mp-badge{font-size:10px;color:#a78bfa;margin-left:auto;
-    border:1px solid rgba(167,139,250,.35);border-radius:5px;padding:2px 6px;}
-  #tmPanel .mp-head button{border:none;background:rgba(255,255,255,.06);color:var(--muted);
+  #tmPanel .mp-head b{font-size:13px;color:var(--violet);}
+  #tmPanel .mp-head .mp-badge{font-size:10px;color:var(--violet);margin-left:auto;
+    border:1px solid color-mix(in srgb, var(--violet) 35%, transparent);border-radius:5px;padding:2px 6px;}
+  #tmPanel .mp-head button{border:none;background:var(--soft-bg);color:var(--muted);
     width:20px;height:20px;border-radius:5px;cursor:pointer;font-size:13px;line-height:1;flex:none;}
   #tmPanel .mp-stats{display:flex;gap:5px;flex-wrap:wrap;padding:9px 14px 4px;}
   #tmPanel .mp-stats span{font-size:10px;border-radius:5px;padding:2px 7px;
-    background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.25);color:#ddd6fe;}
-  #tmPanel .mp-stats span.taken{background:rgba(52,245,160,.10);border-color:rgba(52,245,160,.3);color:#7fe3b0;}
-  #tmPanel .mp-stats span.roadnot{background:rgba(255,138,138,.10);border-color:rgba(255,138,138,.3);color:#ffb3b3;}
-  #tmPanel .mp-stats span.view{background:rgba(94,224,255,.10);border-color:rgba(94,224,255,.3);color:#bfe9ff;}
+    background:color-mix(in srgb, var(--violet) 12%, transparent);
+    border:1px solid color-mix(in srgb, var(--violet) 25%, transparent);color:var(--violet);}
+  #tmPanel .mp-stats span.taken{background:color-mix(in srgb, var(--green) 10%, transparent);
+    border-color:color-mix(in srgb, var(--green) 30%, transparent);color:var(--green);}
+  #tmPanel .mp-stats span.roadnot{background:color-mix(in srgb, var(--hot) 10%, transparent);
+    border-color:color-mix(in srgb, var(--hot) 30%, transparent);color:var(--hot);}
+  #tmPanel .mp-stats span.view{background:color-mix(in srgb, var(--cyan) 10%, transparent);
+    border-color:color-mix(in srgb, var(--cyan) 30%, transparent);color:var(--cyan);}
   #tmPanel .mp-body{flex:1 1 auto;min-height:120px;width:100%;box-sizing:border-box;
     padding:6px 14px 10px;overflow-y:auto;max-height:66vh;font-size:11px;line-height:1.6;}
   #tmPanel .mp-boundary{display:flex;align-items:center;gap:8px;margin:10px 0 8px;
@@ -447,27 +515,29 @@
     background:linear-gradient(90deg,transparent,rgba(255,210,63,.5));}
   #tmPanel .mp-boundary::after{background:linear-gradient(90deg,rgba(255,210,63,.5),transparent);}
   #tmPanel .mp-dec{border:1px solid var(--border);border-radius:9px;margin-bottom:8px;padding:9px 10px;
-    background:rgba(255,255,255,.02);opacity:1;transition:opacity .2s;}
+    background:var(--soft-bg);opacity:1;transition:opacity .2s;}
   #tmPanel .mp-dec.out{opacity:.62;border-style:dashed;}
-  #tmPanel .mp-dec.cur{border-color:rgba(167,139,250,.55);background:rgba(167,139,250,.09);}
-  #tmPanel .mp-q{display:flex;align-items:flex-start;gap:7px;font-size:11px;color:#e5e7ff;cursor:pointer;}
-  #tmPanel .mp-q .mp-n{flex:none;font-weight:700;color:#a78bfa;font-size:10px;padding-top:1px;}
+  #tmPanel .mp-dec.cur{border-color:color-mix(in srgb, var(--violet) 55%, transparent);
+    background:color-mix(in srgb, var(--violet) 9%, transparent);}
+  #tmPanel .mp-q{display:flex;align-items:flex-start;gap:7px;font-size:11px;color:var(--text-bright);cursor:pointer;}
+  #tmPanel .mp-q .mp-n{flex:none;font-weight:700;color:var(--violet);font-size:10px;padding-top:1px;}
   #tmPanel .mp-q .mp-h{flex:none;font-size:9px;color:var(--muted);border:1px solid var(--border);
     border-radius:4px;padding:0 4px;}
   #tmPanel .mp-path{margin:6px 0 0 22px;display:flex;flex-direction:column;gap:3px;}
   #tmPanel .mp-road{display:flex;align-items:flex-start;gap:6px;font-size:10px;line-height:1.45;}
   #tmPanel .mp-road .mp-mark{flex:none;width:14px;text-align:center;font-weight:700;}
-  #tmPanel .mp-road.taken .mp-mark{color:#34f5a0;}
-  #tmPanel .mp-road.taken .mp-label{color:#a8f5cf;}
-  #tmPanel .mp-road.not .mp-mark{color:#8fa3c8;}
-  #tmPanel .mp-road.not .mp-label{color:#8fa3c8;text-decoration:line-through;text-decoration-color:rgba(143,163,200,.4);}
-  #tmPanel .mp-road.free .mp-mark{color:#ffd23f;}
-  #tmPanel .mp-road.free .mp-label{color:#ffe08a;}
+  #tmPanel .mp-road.taken .mp-mark{color:var(--green);}
+  #tmPanel .mp-road.taken .mp-label{color:color-mix(in srgb, var(--green) 85%, var(--text));}
+  #tmPanel .mp-road.not .mp-mark{color:var(--dim-label);}
+  #tmPanel .mp-road.not .mp-label{color:var(--dim-label);text-decoration:line-through;
+    text-decoration-color:var(--border);}
+  #tmPanel .mp-road.free .mp-mark{color:var(--hot);}
+  #tmPanel .mp-road.free .mp-label{color:color-mix(in srgb, var(--hot) 85%, var(--text));}
   #tmPanel .mp-desc{color:var(--muted);font-size:9px;margin-left:20px;}
   #tmPanel .mp-ev{margin:6px 0 0 22px;font-size:9px;color:var(--muted);}
-  #tmPanel .mp-ev b{color:#5ee0ff;font-weight:600;}
+  #tmPanel .mp-ev b{color:var(--cyan);font-weight:600;}
   #tmPanel .mp-tool{display:inline-block;margin-right:6px;padding:0 5px;border-radius:4px;
-    background:rgba(94,224,255,.08);border:1px solid rgba(94,224,255,.18);color:#bfe9ff;}
+    background:var(--chip-bg);border:1px solid var(--chip-border);color:var(--chip-text);}
   /* v0.9.74 · 思维纲领归入 2D 结构区：阶段×工具谱系 + 未选之路 + 易忽略环节。
      3D 只留主干路径（阶段站台/此刻/视野起点），不再堆叠密集标签。 */
   #mmOutline{display:none;box-sizing:border-box;border-top:1px solid var(--border);
@@ -475,30 +545,35 @@
   body.method-mode #mmOutline{display:block;}
   body.method-mode #tmPanel .mp-body{flex:1 1 42%;max-height:none;}
   body.method-mode #tmPanel .mp-note{display:none;}
-  #mmOutline .mo-h{font-size:10px;color:#a78bfa;font-weight:600;letter-spacing:.3px;margin:3px 0 6px;}
-  #mmOutline .mo-h.hot{color:#ffb454;}
+  #mmOutline .mo-h{font-size:10px;color:var(--violet);font-weight:600;letter-spacing:.3px;margin:3px 0 6px;}
+  #mmOutline .mo-h.hot{color:var(--hot);}
   #mmOutline .mo-stage{border:1px solid var(--border);border-radius:7px;padding:6px 8px;margin-bottom:5px;cursor:pointer;}
-  #mmOutline .mo-stage:hover{border-color:rgba(94,224,255,.45);}
-  #mmOutline .mo-stage.cur{border-color:rgba(52,245,160,.55);background:rgba(52,245,160,.07);}
+  #mmOutline .mo-stage:hover{border-color:color-mix(in srgb, var(--cyan) 45%, transparent);}
+  #mmOutline .mo-stage.cur{border-color:color-mix(in srgb, var(--green) 55%, transparent);
+    background:color-mix(in srgb, var(--green) 7%, transparent);}
   #mmOutline .mo-stage.out{opacity:.62;}
-  #mmOutline .mo-st{display:flex;align-items:center;gap:6px;font-size:10px;color:#dbe7ff;}
+  #mmOutline .mo-st{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--text-strong);}
   #mmOutline .mo-st .mo-n{flex:none;width:15px;height:15px;border-radius:50%;display:inline-flex;
     align-items:center;justify-content:center;font-size:9px;font-weight:700;
-    background:rgba(94,224,255,.16);color:#5ee0ff;}
-  #mmOutline .mo-stage.cur .mo-st .mo-n{background:rgba(52,245,160,.2);color:#34f5a0;}
-  #mmOutline .mo-st .mo-r{margin-left:auto;color:#7b8ba8;font-size:9px;}
+    background:color-mix(in srgb, var(--cyan) 16%, transparent);color:var(--cyan);}
+  #mmOutline .mo-stage.cur .mo-st .mo-n{background:color-mix(in srgb, var(--green) 20%, transparent);
+    color:var(--green);}
+  #mmOutline .mo-st .mo-r{margin-left:auto;color:var(--dim-label);font-size:9px;}
   #mmOutline .mo-tools{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;}
   #mmOutline .mo-chip{font-size:9px;padding:1px 6px;border-radius:4px;cursor:pointer;
-    border:1px solid rgba(94,224,255,.24);background:rgba(94,224,255,.08);color:#a8d8ec;}
-  #mmOutline .mo-chip:hover{border-color:rgba(94,224,255,.6);color:#e5f8ff;}
-  #mmOutline .mo-chip small{color:#6e93ab;margin-left:3px;font-size:8px;}
-  #mmOutline .mo-chip.not{border-color:rgba(255,180,84,.28);background:rgba(255,180,84,.08);color:#ffb454;}
+    border:1px solid var(--chip-border);background:var(--chip-bg);color:var(--chip-text);}
+  #mmOutline .mo-chip:hover{border-color:color-mix(in srgb, var(--cyan) 60%, transparent);
+    color:var(--text-bright);}
+  #mmOutline .mo-chip small{color:var(--muted);margin-left:3px;font-size:8px;}
+  #mmOutline .mo-chip.not{border-color:color-mix(in srgb, var(--hot) 28%, transparent);
+    background:var(--spot-bg);color:var(--hot);}
   #mmOutline .mo-spots{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;}
-  #mmOutline .mo-spot{font-size:9px;line-height:1.45;color:#ffb454;
-    border:1px solid rgba(255,180,84,.32);border-radius:5px;
-    padding:3px 7px;background:rgba(255,180,84,.08);cursor:pointer;max-width:100%;
+  #mmOutline .mo-spot{font-size:9px;line-height:1.45;color:var(--hot);
+    border:1px solid color-mix(in srgb, var(--hot) 32%, transparent);border-radius:5px;
+    padding:3px 7px;background:var(--spot-bg);cursor:pointer;max-width:100%;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  #mmOutline .mo-spot:hover{background:rgba(255,180,84,.16);border-color:rgba(255,180,84,.65);}
+  #mmOutline .mo-spot:hover{background:color-mix(in srgb, var(--hot) 16%, transparent);
+    border-color:color-mix(in srgb, var(--hot) 65%, transparent);}
   #tmPanel .mp-note{color:var(--muted);font-size:10px;line-height:1.6;
     padding:0 14px 10px;border-top:1px solid var(--border);margin-top:4px;padding-top:8px;}
   #tmPanel .mp-empty{color:var(--muted);font-size:11px;padding:16px 4px;text-align:center;}
@@ -513,7 +588,7 @@
   body.method-mode #headbar #statusDot .sd{display:none !important;}
   body.method-mode #headbar{pointer-events:none;}
   #mmHint{position:fixed;right:22px;bottom:82px;z-index:12;display:none;
-    font-size:11px;color:rgba(160,210,235,.62);letter-spacing:.4px;pointer-events:none;}
+    font-size:11px;color:var(--hint);letter-spacing:.4px;pointer-events:none;}
   body.method-mode #mmHint{display:block;}
   body.method-mode #mmHint.seen{opacity:0;transition:opacity .4s;}
   /* v0.9.77 · 默认纯 2D 思维纲领：3D 退为按需空间回放，不再默认占用画布 */
@@ -523,35 +598,41 @@
     height:auto;max-height:calc(100vh - 88px);}
   body.outline-mode #tmPanel .mp-body{display:none;}
   body.outline-mode #mmOutline{flex:1 1 auto;min-height:0;}
-  #viewSwitch{display:none;font-size:10px;color:#5ee0ff;text-decoration:none;
-    border:1px solid rgba(94,224,255,.28);border-radius:5px;padding:2px 7px;margin-left:8px;}
-  #viewSwitch:hover{background:rgba(94,224,255,.12);border-color:rgba(94,224,255,.6);}
+  #viewSwitch{display:none;font-size:10px;color:var(--cyan);text-decoration:none;
+    border:1px solid color-mix(in srgb, var(--cyan) 28%, transparent);
+    border-radius:5px;padding:2px 7px;margin-left:8px;}
+  #viewSwitch:hover{background:color-mix(in srgb, var(--cyan) 12%, transparent);
+    border-color:color-mix(in srgb, var(--cyan) 60%, transparent);}
   body.method-mode #viewSwitch{display:inline-block;}
   /* v0.9.68 · 方法地图交互详情卡：点击 3D 阶段/工具/未选之路后按需出现，默认零遮挡 */
   #mmDetail{position:fixed;right:18px;bottom:78px;width:min(380px,42vw);max-height:62vh;
     display:none;flex-direction:column;z-index:35;overflow:hidden;border-radius:12px;
-    border:1px solid rgba(94,224,255,.28);background:rgba(6,11,26,.94);
-    backdrop-filter:blur(10px);box-shadow:0 14px 46px rgba(0,0,0,.55);}
+    border:1px solid var(--detail-border);background:var(--detail-bg);
+    backdrop-filter:blur(10px);box-shadow:0 14px 46px var(--shadow);}
   #mmDetail.show{display:flex;}
   #mmDetail .mm-dh{display:flex;align-items:center;gap:8px;padding:10px 12px;
     border-bottom:1px solid var(--border);}
-  #mmDetail .mm-dh b{font-size:12px;color:#5ee0ff;}
-  #mmDetail .mm-dh .mm-tag{font-size:9px;color:#a78bfa;border:1px solid rgba(167,139,250,.35);
+  #mmDetail .mm-dh b{font-size:12px;color:var(--cyan);}
+  #mmDetail .mm-dh .mm-tag{font-size:9px;color:var(--violet);
+    border:1px solid color-mix(in srgb, var(--violet) 35%, transparent);
     border-radius:5px;padding:1px 6px;}
-  #mmDetail .mm-dh .mm-tag.hot{color:#ffb454;border-color:rgba(255,180,84,.4);}
-  #mmDetail .mm-dh b.hot{color:#ffb454;}
-  #mmDetail .mm-dh button{margin-left:auto;border:none;background:rgba(255,255,255,.06);
+  #mmDetail .mm-dh .mm-tag.hot{color:var(--hot);
+    border-color:color-mix(in srgb, var(--hot) 40%, transparent);}
+  #mmDetail .mm-dh b.hot{color:var(--hot);}
+  #mmDetail .mm-dh button{margin-left:auto;border:none;background:var(--soft-bg);
     color:var(--muted);border-radius:5px;width:20px;height:20px;cursor:pointer;font-size:12px;}
-  #mmDetail .mm-db{padding:10px 12px;overflow:auto;font-size:11px;line-height:1.65;color:#dbe7ff;}
+  #mmDetail .mm-db{padding:10px 12px;overflow:auto;font-size:11px;line-height:1.65;color:var(--text-strong);}
   #mmDetail .mm-db .mm-k{color:var(--muted);font-size:10px;}
-  #mmDetail .mm-db .mm-q{color:#e5e7ff;border-left:2px solid rgba(94,224,255,.45);
+  #mmDetail .mm-db .mm-q{color:var(--text-bright);
+    border-left:2px solid color-mix(in srgb, var(--cyan) 45%, transparent);
     padding-left:8px;margin:5px 0;}
-  #mmDetail .mm-db .mm-q.hot{color:#ffe0b0;border-left-color:rgba(255,180,84,.7);}
+  #mmDetail .mm-db .mm-q.hot{color:var(--hot);
+    border-left-color:color-mix(in srgb, var(--hot) 70%, transparent);}
   #mmDetail .mm-db .mm-chip{display:inline-block;margin:3px 4px 0 0;padding:1px 6px;
-    border-radius:4px;font-size:10px;background:rgba(94,224,255,.09);
-    border:1px solid rgba(94,224,255,.22);color:#bfe9ff;}
-  #mmDetail .mm-db .mm-chip.not{background:rgba(143,163,200,.09);
-    border-color:rgba(143,163,200,.28);color:#a8b8d8;text-decoration:line-through;}
+    border-radius:4px;font-size:10px;background:var(--chip-bg);
+    border:1px solid var(--chip-border);color:var(--chip-text);}
+  #mmDetail .mm-db .mm-chip.not{background:var(--soft-bg);
+    border-color:var(--border);color:var(--muted);text-decoration:line-through;}
   #replayDrop{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
     background:rgba(2,3,10,.86);backdrop-filter:blur(6px);}
   #replayDrop.show{display:flex;}
@@ -678,9 +759,10 @@
      （comparePanel）承担，不再用假进度暗示「多条路在并行推进」。 */
   /* ── Loading / Toast ── */
   #loader{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
-    background:#02030a;color:var(--cyan);font-size:13px;letter-spacing:2px;transition:opacity .8s;}
+    background:var(--bg-solid);color:var(--cyan);font-size:13px;letter-spacing:2px;transition:opacity .8s;}
   #loader.hide{opacity:0;pointer-events:none;}
-  #loader .ring{width:32px;height:32px;border:3px solid rgba(94,224,255,.15);border-top-color:var(--cyan);
+  #loader .ring{width:32px;height:32px;border:3px solid color-mix(in srgb, var(--cyan) 15%, transparent);
+    border-top-color:var(--cyan);
     border-radius:50%;animation:spin 1s linear infinite;margin-right:12px;}
   @keyframes spin{to{transform:rotate(360deg)}}
   .toast{position:fixed;top:136px;left:50%;transform:translateX(-50%) translateY(-15px);
@@ -1648,6 +1730,18 @@ body.immersive #immersiveHud{display:block;opacity:1;}
 </div></div>
 <script>
 (function(){
+  // v0.9.78 · 宿主主题消息提前注册，避免父页回推早于主模块监听而丢失
+  window.__pendingHostTheme = null;
+  window.addEventListener('message', function(e){
+    var d = e.data;
+    if (!d || (d.type !== 'host:theme' && d.type !== 'ice:theme')) return;
+    var host = '';
+    try { host = new URL(e.origin).hostname; } catch(_) { return; }
+    if (['127.0.0.1','localhost','::1'].indexOf(host) < 0) return;
+    window.__pendingHostTheme = d;
+    if (typeof window.__consumeHostTheme === 'function')
+      window.__consumeHostTheme(d.preset || 'cockpit', d.tokens, 'postMessage');
+  });
   var p = new URLSearchParams(location.search);
   if (p.get('space') === '1') document.body.classList.add('space-mode');
   else if (p.get('brief') === '1') document.body.classList.add('brief-mode');
@@ -1661,7 +1755,7 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   var vs = document.getElementById('viewSwitch');
   if (vs){
     var keep = [];
-    ['stream','ice','tail','tools','standalone'].forEach(function(k){
+    ['stream','ice','tail','tools','standalone','theme'].forEach(function(k){
       var v = p.get(k); if (v) keep.push(k + '=' + encodeURIComponent(v));
     });
     if (p.get('outline') === '1'){
@@ -1705,6 +1799,112 @@ renderer.toneMappingExposure = 0.75;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x02030a);
 scene.fog = new THREE.FogExp2(0x02030a, 0.005);
+
+/* ── v0.9.78 · 宿主自适应主题引擎 ─────────────────────────────────────────
+   配色不写死给「某一套」，而是由调用它的智能体框架决定：
+   1) ?theme= 显式指定；2) 宿主 postMessage host:theme / ice:theme 携 token；
+   3) 同源父页 CSS 变量探测；4) ice:theme-query 握手；5) 系统明暗降级。
+   无宿主信号时保持 cockpit 深蓝青默认（不破坏既有视觉与回归）。 */
+const HOST_THEME_PRESETS = ['cockpit', 'ice-dark', 'ice-light', 'ice-amber', 'host-light'];
+const HOST_THEME = { name: 'cockpit', source: 'default', tokens: {} };
+const HOST_TOKEN_MAP = {
+  '--bg': '--bg', '--stage-bg': '--bg-solid', '--panel': '--panel',
+  '--panel-solid': '--panel-solid', '--line': '--border', '--line-strong': '--panel-border',
+  '--text': '--text', '--muted': '--muted', '--accent': '--cyan',
+  '--ok': '--green', '--warn': '--hot', '--err': '--hot',
+};
+let _themeVars = null;
+function isLightColor(c){
+  const s = (c || '').trim();
+  let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
+  let r, g, b;
+  if (m){
+    let h = m[1]; if (h.length === 3) h = h.split('').map(x => x + x).join('');
+    r = parseInt(h.slice(0,2),16); g = parseInt(h.slice(2,4),16); b = parseInt(h.slice(4,6),16);
+  } else {
+    m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(s);
+    if (!m) return false;
+    r = +m[1]; g = +m[2]; b = +m[3];
+  }
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 155;
+}
+function themeVars(){
+  const cs = getComputedStyle(document.documentElement);
+  const g = (k, d) => (cs.getPropertyValue(k) || '').trim() || d;
+  const bg = g('--bg-solid', '#02030a');
+  _themeVars = {
+    light: isLightColor(bg),
+    bg: bg,
+    cyan: g('--cyan', '#5ee0ff'), green: g('--green', '#34f5a0'),
+    hot: g('--hot', '#ffb454'), dim: g('--dim', '#33617e'),
+    dimOrb: g('--dim-orb', '#4c7796'), dimLabel: g('--dim-label', '#7fa0bd'),
+    ground: g('--ground', '#2a4a63'), labelBg: g('--label-bg', 'rgba(5,10,22,.82)'),
+    orbCore: g('--orb-core', '#ffffff'),
+  };
+  if (!window.__cockpitHostTheme)
+    window.__cockpitHostTheme = { name: HOST_THEME.name, source: HOST_THEME.source, tokens: HOST_THEME.tokens };
+  return _themeVars;
+}
+function applyHostTheme(name, tokens, source){
+  const preset = HOST_THEME_PRESETS.includes(name) ? name : 'cockpit';
+  HOST_THEME.name = preset;
+  HOST_THEME.source = source || 'host';
+  HOST_THEME.tokens = (tokens && typeof tokens === 'object') ? tokens : {};
+  const root = document.documentElement;
+  root.setAttribute('data-theme', preset);
+  Object.values(HOST_TOKEN_MAP).forEach(k => root.style.removeProperty(k));
+  // 只接受宿主传来的合法颜色值，避免任意样式注入
+  Object.entries(HOST_THEME.tokens).forEach(([k, v]) => {
+    const css = HOST_TOKEN_MAP[k];
+    if (css && typeof v === 'string' && /^(#[0-9a-fA-F]{3,8}|rgba?\([^;{}]+\))$/.test(v.trim())){
+      root.style.setProperty(css, v.trim());
+      if (k === '--bg') root.style.setProperty('--bg-solid', v.trim());
+    }
+  });
+  window.__cockpitHostTheme = { name: preset, source: HOST_THEME.source, tokens: HOST_THEME.tokens };
+  if (window.parent !== window){
+    try { window.parent.postMessage({ type:'host:theme-applied', name: preset, source: HOST_THEME.source }, '*'); }
+    catch(_) {}
+  }
+  const T = themeVars();
+  if (scene && scene.background) scene.background.set(T.bg);
+  if (scene && scene.fog && scene.fog.color) scene.fog.color.set(T.bg);
+  // 已渲染的 3D 方法地图即时重绘配色；零按钮、零结构变化
+  if (typeof renderMethodMap === 'function' && typeof _methodData !== 'undefined' && _methodData)
+    renderMethodMap(_methodData);
+  if (window.__cockpitMethod){
+    window.__cockpitMethod.theme = preset;
+    window.__cockpitMethod.themeSource = HOST_THEME.source;
+  }
+  // 纯 2D ↔ 3D 空间回放切换时带走宿主主题，避免配色回弹
+  const vs = document.getElementById('viewSwitch');
+  if (vs && vs.href){
+    try {
+      const u = new URL(vs.href);
+      u.searchParams.set('theme', preset);
+      if (Object.keys(HOST_THEME.tokens).length) u.searchParams.set('themeSource', 'host');
+      vs.href = u.pathname + u.search;
+    } catch(_) {}
+  }
+  return T;
+}
+window.__consumeHostTheme = applyHostTheme;   // 首段脚本缓存/接收的宿主主题由此进入主模块
+function themeFromParent(){
+  try {
+    if (window.parent === window) return null;
+    const pcs = getComputedStyle(window.parent.document.body);
+    const g = k => (pcs.getPropertyValue(k) || '').trim();
+    const bg = g('--bg'), accent = g('--accent'), ok = g('--ok'), warn = g('--warn');
+    if (!bg && !accent) return null;
+    const tokens = {};
+    if (bg) tokens['--bg'] = bg;
+    if (accent) tokens['--accent'] = accent;
+    if (ok) tokens['--ok'] = ok;
+    if (warn) tokens['--warn'] = warn;
+    const light = /^#(?:[EeFf][0-9A-Fa-f]{2}|[DF][0-9A-Fa-f]{4,6})/.test(bg) || bg === '#F3F1EC';
+    return { name: light ? 'host-light' : 'ice-dark', tokens, source: 'same-origin-parent' };
+  } catch(_) { return null; }   // 跨域父页走 postMessage 握手
+}
 
 const camera = new THREE.PerspectiveCamera(70, (canvas.clientWidth || innerWidth) / (canvas.clientHeight || innerHeight), 0.1, 1000);
 camera.position.set(0, 6, 18);
@@ -2042,11 +2242,13 @@ const ROAD_COLOR_SCALE   = 0.85;    // 轨道颜色亮度系数
 function glowTube(points, radius, color, opacity=1, segments=80){
   const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
   const geo = new THREE.TubeGeometry(curve, segments, radius, 8, false);
-  // 轨道是「背景线索」不是主角：统一降不透明度 + 降颜色亮度。
-  // 保留 0.14 下限，避免本就很淡的未来虚线（0.22）淡到完全看不见。
-  const eff = Math.max(0.14, opacity * ROAD_OPACITY_SCALE);
-  const tint = new THREE.Color(color).multiplyScalar(ROAD_COLOR_SCALE);
-  const mat = new THREE.MeshBasicMaterial({color:tint, transparent:true, opacity:eff, blending:THREE.AdditiveBlending, depthWrite:false});
+  // 轨道是「背景线索」不是主角：深色主题统一降不透明度 + 降颜色亮度（保留 0.14 下限）。
+  // v0.9.78 · 宿主浅色主题下改普通混合：加色混合在浅底会白化到看不见，层次与方向会丢失。
+  const _light = (themeVars().light === true);
+  const eff = _light ? Math.max(0.28, opacity) : Math.max(0.14, opacity * ROAD_OPACITY_SCALE);
+  const tint = _light ? new THREE.Color(color) : new THREE.Color(color).multiplyScalar(ROAD_COLOR_SCALE);
+  const mat = new THREE.MeshBasicMaterial({color:tint, transparent:true, opacity:eff,
+    blending:_light ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite:false});
   const mesh = new THREE.Mesh(geo, mat);
   mesh.userData.baseOpacity = eff;
   return mesh;
@@ -9716,7 +9918,7 @@ function spaceTextSprite(text, color, opts){
   const ctx = cv.getContext('2d');
   ctx.font = `600 ${fs}px "Microsoft YaHei", sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(5,10,22,.82)';
+  ctx.fillStyle = themeVars().labelBg;
   roundRect(ctx, 1, 1, cv.width - 2, cv.height - 2, 9); ctx.fill();
   ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.stroke();
   ctx.fillStyle = color;
@@ -10597,6 +10799,7 @@ init();
     const prev = window.__cockpitMethod || {};
     window.__cockpitMethod = {
       active: true, outlineOnly: true,
+      theme: HOST_THEME.name, themeSource: HOST_THEME.source,
       stages: stages.length, activeStage: d.activeStage || stages.length,
       activeTools: (d.activeTools || []).slice(),
       branches: (d.stats && d.stats.roadsNotTaken) || 0,
@@ -10614,6 +10817,7 @@ init();
     roadGroup.add(_methodGroup);
     const G = _methodGroup, stages = d.stages, m = stages.length;
     const active = d.activeStage || m;
+    const T = themeVars();   // v0.9.78 · 3D 主干与标签配色全部跟随宿主主题
     const GY = -0.6;   // 地面参照高度：立柱把「阶段抬升」投影到地面，形成层次纵深
     // 默认主视图左侧有思考地图侧栏，整幅地图平移到右侧可见区（只平移几何，不歪相机）
     const shiftX = SPACE_MODE ? 0 : 8.0;
@@ -10652,13 +10856,13 @@ init();
     // v0.9.76 · 补回层次与方向（不加按钮、不堆 6 类语义）：
     // 台阶式主轨（先水平、再抬升）+ 方向箭头 + 站台立柱与地面投影；
     // 视野外暗细、视野内亮粗、此刻绿粗；视野起点做「门槛」，两块短路牌定向。
-    G.add(glowTube([[-16 + shiftX, GY, -16], [17 + shiftX, GY, -12]], 0.03, '#2a4a63', 0.5, 20));
+    G.add(glowTube([[-16 + shiftX, GY, -16], [17 + shiftX, GY, -12]], 0.03, T.ground, 0.5, 20));
     let steps = 0, arrows = 0, posts = 0, gates = 0;
     for (let i = 1; i < m; i++){
       const a = pts[i - 1], b = pts[i];
       const visible = stages[i].inView !== false;
       const isNow = stages[i].index === active;
-      const col = isNow ? '#34f5a0' : (visible ? '#5ee0ff' : '#33617e');
+      const col = isNow ? T.green : (visible ? T.cyan : T.dim);
       const rad = isNow ? 0.18 : (visible ? 0.14 : 0.09);
       const op  = visible ? 0.95 : 0.42;
       const horiz = glowTube([a, [b[0], a[1], b[2]]], rad, col, op, 12);
@@ -10676,12 +10880,12 @@ init();
       gates++;
       const p = pts[firstVisible];
       const gate = [
-        glowTube([[p[0], GY, p[2]], [p[0], p[1] + 3.6, p[2]]], 0.05, '#34f5a0', 0.65, 12),
-        glowTube([[p[0] - 0.9, GY, p[2]], [p[0] + 0.9, GY, p[2]]], 0.045, '#34f5a0', 0.6, 8),
-        glowTube([[p[0] - 0.5, p[1] + 3.6, p[2]], [p[0] + 0.5, p[1] + 3.6, p[2]]], 0.045, '#34f5a0', 0.6, 8),
+        glowTube([[p[0], GY, p[2]], [p[0], p[1] + 3.6, p[2]]], 0.05, T.green, 0.65, 12),
+        glowTube([[p[0] - 0.9, GY, p[2]], [p[0] + 0.9, GY, p[2]]], 0.045, T.green, 0.6, 8),
+        glowTube([[p[0] - 0.5, p[1] + 3.6, p[2]], [p[0] + 0.5, p[1] + 3.6, p[2]]], 0.045, T.green, 0.6, 8),
       ];
       gate.forEach(g => { g.userData.methodStage = firstVisible; G.add(g); });
-      addLbl('视野起点', '#34f5a0', [p[0], p[1] + 4.35, p[2]], 0.95)
+      addLbl('视野起点', T.green, [p[0], p[1] + 4.35, p[2]], 0.95)
         .userData.methodStage = firstVisible;
     }
     stages.forEach((s, i) => {
@@ -10689,7 +10893,7 @@ init();
       const p = pts[i];
       const visible = s.inView !== false;
       const isActive = s.index === active;
-      const col = isActive ? '#34f5a0' : (visible ? '#5ee0ff' : '#4c7796');
+      const col = isActive ? T.green : (visible ? T.cyan : T.dimOrb);
       // 立柱 + 地面投影盘：高度差一眼可读，视野外更矮更暗
       const post = glowTube([[p[0], GY, p[2]], [p[0], p[1] - 0.4, p[2]]],
                             0.035, col, visible ? 0.55 : 0.26, 8);
@@ -10698,19 +10902,20 @@ init();
       flatRing(0.38, 0.58, col, visible ? 0.6 : 0.28, [p[0], GY + 0.02, p[2]], i);
       const orb = nodeOrb(col, isActive ? 0.95 : (visible ? 0.62 : 0.46));
       orb.position.set(p[0], p[1], p[2]);
+      orb.userData.core.material.color.set(T.orbCore);
       orb.userData.core.material.emissiveIntensity = 0.8;
       orb.userData.methodPick = { type:'stage', stageIndex: i, label: s.name };
       orb.userData.mirror = { label: s.name, sub: '第 ' + s.seqFrom + '–' + s.seqTo + ' 轮' };
       G.add(orb);
       journeyOrbs.push(orb);
       if (isActive){
-        flatRing(1.02, 1.28, '#34f5a0', 0.72, [p[0], p[1] - 0.5, p[2]], i);
+        flatRing(1.02, 1.28, T.green, 0.72, [p[0], p[1] - 0.5, p[2]], i);
         const beacon = glowTube([[p[0], GY, p[2]], [p[0], p[1] + 2.9, p[2]]],
-                                0.06, '#34f5a0', 0.8, 12);
+                                0.06, T.green, 0.8, 12);
         G.add(beacon);
-        addLbl('此刻', '#34f5a0', [p[0], p[1] + 2.6, p[2]], 1.0).userData.methodStage = i;
+        addLbl('此刻', T.green, [p[0], p[1] + 2.6, p[2]], 1.0).userData.methodStage = i;
       }
-      addLbl(s.name, isActive ? '#34f5a0' : (visible ? '#5ee0ff' : '#7fa0bd'),
+      addLbl(s.name, isActive ? T.green : (visible ? T.cyan : T.dimLabel),
              [p[0], p[1] - 1.75, p[2] + 0.6], isActive ? 1.15 : 1.0);
       for (let j = stageStart; j < G.children.length; j++)
         G.children[j].traverse(x => { x.userData.methodStage = i; });
@@ -10726,6 +10931,7 @@ init();
       blindSpots: (d.blindSpots || []).map(b => ({ id: b.id, label: b.label, title: b.title })),
       pickables: journeyOrbs.filter(o => o.userData.methodPick).length,
       structure: { steps, arrows, posts, gates },
+      theme: HOST_THEME.name, themeSource: HOST_THEME.source,
       selected: null,
     };
     if (window.__cockpitSpace) window.__cockpitSpace.branches = branches;
@@ -10781,7 +10987,7 @@ init();
     _methodHoverObj = orb || null;
     _dropMethodRing(_methodHoverRing); _methodHoverRing = null;
     if (_methodHoverObj && _methodHoverObj !== _methodSelObj)
-      _methodHoverRing = _methodRingMesh(_methodHoverObj.position, 0.55, 0.70, '#5ee0ff', 0.6);
+      _methodHoverRing = _methodRingMesh(_methodHoverObj.position, 0.55, 0.70, themeVars().cyan, 0.6);
     applyMethodEmphasis();
   }
   function resetMethodView(){
@@ -10884,7 +11090,7 @@ init();
       : pick.type === 'blind' ? '提醒 · 易忽略环节' : '未选之路';
     document.getElementById('mmBody').innerHTML = methodDetailHtml(pick);
     card.classList.add('show');
-    if (orb) _methodRing = _methodRingMesh(orb.position, 0.7, 0.88, '#5ee0ff', 0.85);
+    if (orb) _methodRing = _methodRingMesh(orb.position, 0.7, 0.88, themeVars().cyan, 0.85);
     applyMethodEmphasis();
     if (window.__cockpitMethod) window.__cockpitMethod.selected = pick.label;
   }
@@ -10896,6 +11102,7 @@ init();
     window.__cockpitSpace = { active:true, branches:0 };
     window.__cockpitMethod = { active:true, stages:0, activeStage:0, activeTools:[], branches:0,
       stageNames:[], labels:[], toolNames:[], pickables:0, selected:null,
+      theme: HOST_THEME.name, themeSource: HOST_THEME.source,
       source: ICE_MODE ? 'ice-pi-runs' : 'workbuddy-session', updates:0 };
     let lastSig = '', ticks = 0, updates = 0;
     function applyMap(d){
@@ -10939,6 +11146,31 @@ init();
   if (OUTLINE_ONLY) document.addEventListener('click', e => {
     if (!e.target.closest('#mmDetail') && !e.target.closest('[data-mo]')) clearMethodSel();
   });
+  // v0.9.78 · 宿主主题自动探测：显式 > 宿主推送 > 同源父页 > 握手 > 系统明暗 > 默认深蓝青
+  function initHostTheme(){
+    themeVars();
+    const pending = window.__pendingHostTheme;
+    if (pending){ applyHostTheme(pending.preset || 'cockpit', pending.tokens, 'postMessage'); return; }
+    const q = new URLSearchParams(location.search);
+    const preset = q.get('theme');
+    if (preset && HOST_THEME_PRESETS.includes(preset)) { applyHostTheme(preset, null, 'url'); return; }
+    const same = themeFromParent();
+    if (same) { applyHostTheme(same.name, same.tokens, same.source); return; }
+    if (window.parent !== window){
+      try { window.parent.postMessage({ type:'host:theme-query' }, '*'); } catch(_) {}
+      setTimeout(() => {
+        if (HOST_THEME.source !== 'default') return;
+        const light = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+        applyHostTheme(light ? 'host-light' : 'cockpit', null, 'embedded-fallback');
+      }, 600);
+      return;
+    }
+    if (STANDALONE){
+      const light = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+      applyHostTheme(light ? 'host-light' : 'cockpit', null, 'system');
+    }
+  }
+  initHostTheme();
   // v0.9.67/77 · 默认主视图（真实对话流）、零文字 space 模式、ICE Pi 嵌入与纯 2D 纲领
   // 共用同一 /api/method-map 投影；仅 OUTLINE_ONLY 不创建 3D 图元
   if (OUTLINE_ONLY || SPACE_MODE || ICE_MODE || (METHOD_MAIN && new URLSearchParams(location.search).get('stream'))) bootSpace();
