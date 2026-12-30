@@ -1035,6 +1035,49 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   #decisionChain .dc-badge.src-local{ color:#ffb13d; background:rgba(255,177,61,.14); }
   #decisionChain .dc-badge.src-offline{ color:#ff7a8c; background:rgba(255,90,110,.16); }
   #decisionChain .dc-empty{ color:#7f93b5; font-size:12px; padding:8px 2px; }
+  /* v0.9.63 · 一屏「此刻」默认展示（?brief=1）：纯展示层减法，DOM/3D/账本全复用 */
+  #briefView{display:none;position:fixed;inset:0;z-index:28;box-sizing:border-box;
+    padding:28px clamp(18px,5vw,76px);background:radial-gradient(ellipse at 18% 0%,rgba(52,245,160,.06),transparent 55%),
+    linear-gradient(180deg,#070d1b 0%,#050a15 100%);overflow:auto;}
+  body.brief-mode #briefView{display:flex;flex-direction:column;justify-content:center;}
+  body.brief-mode #scene{visibility:hidden !important;pointer-events:none !important;}
+  body.brief-mode #headbar, body.brief-mode #progressHud, body.brief-mode #cameraHud,
+  body.brief-mode #loader, body.brief-mode #inputBar, body.brief-mode #legend,
+  body.brief-mode #nowBar, body.brief-mode #replayPanel, body.brief-mode #proofBar,
+  body.brief-mode #cardContainer, body.brief-mode #emptyState, body.brief-mode #toast,
+  body.brief-mode #explainCard, body.brief-mode #clarifyDock{display:none !important;}
+  body.brief-mode:not(.drawer-open) #tmPanel{display:none !important;}
+  body.brief-mode.drawer-open #tmPanel{z-index:40;}
+  .br-wrap{max-width:880px;margin:0 auto;}
+  .br-top{display:flex;align-items:center;gap:12px;margin-bottom:22px;}
+  .br-title{font-size:13px;font-weight:700;letter-spacing:.1em;color:#7fe3d0;}
+  .br-sub{font-size:11px;color:var(--muted);}
+  .br-actions{margin-left:auto;display:flex;gap:8px;}
+  .br-btn{border:1px solid var(--border);background:rgba(255,255,255,.04);color:var(--text);
+    font-size:11px;border-radius:7px;padding:6px 11px;cursor:pointer;}
+  .br-btn:hover{border-color:var(--cyan);color:#eaf6ff;}
+  .br-now{border:1px solid rgba(52,245,160,.28);background:rgba(52,245,160,.05);
+    border-radius:14px;padding:22px 24px;margin-bottom:16px;}
+  .br-kicker{font-size:10px;letter-spacing:.14em;color:#34f5a0;font-weight:700;margin-bottom:10px;}
+  .br-say{font-size:20px;line-height:1.55;color:#f2f7ff;font-weight:600;word-break:break-word;}
+  .br-meta{margin-top:12px;font-size:11px;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap;}
+  .br-sec{border:1px solid var(--border);background:rgba(255,255,255,.025);
+    border-radius:14px;padding:16px 20px;margin-bottom:16px;}
+  .br-sec-h{font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:700;margin-bottom:10px;}
+  .br-row{display:flex;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid rgba(255,255,255,.05);}
+  .br-row:first-of-type{border-top:none;}
+  .br-seq{font-size:10px;color:#7fe3d0;flex:none;width:28px;font-variant-numeric:tabular-nums;}
+  .br-time{font-size:10px;color:var(--muted);flex:none;width:44px;font-variant-numeric:tabular-nums;}
+  .br-text{font-size:13px;color:#dbe6fb;line-height:1.5;flex:1;min-width:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .br-count{font-size:10px;color:var(--muted);flex:none;}
+  .br-row.cur .br-text{color:#fff;font-weight:600;}
+  .br-judgement{font-size:14px;line-height:1.75;color:#edf3ff;}
+  .br-judgement b{color:#34f5a0;font-weight:600;}
+  .br-basis{margin-top:10px;font-size:10px;color:var(--muted);}
+  .br-live{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--muted);margin-top:10px;}
+  .br-dot{width:6px;height:6px;border-radius:50%;background:#34f5a0;box-shadow:0 0 8px #34f5a0;}
+  .br-empty{color:var(--muted);font-size:12px;}
 </style>
 <script>
 /* FI-08（v0.9.52）· UI 文案层 i18n — 核心界面层（HUD/凭据/按钮/状态词）
@@ -1476,6 +1519,34 @@ body.immersive #immersiveHud{display:block;opacity:1;}
 
 <div id="loader"><div class="ring"></div>正在构建语义空间…</div>
 <div class="toast" id="toast"></div>
+
+<!-- v0.9.63 · 一屏「此刻」默认展示（?brief=1）：只替换可见内容，旧 DOM/3D/账本原样保留 -->
+<div id="briefView"><div class="br-wrap">
+  <div class="br-top">
+    <span class="br-title">此刻</span>
+    <span class="br-sub" id="brScope">真实会话流 · 只读</span>
+    <div class="br-actions">
+      <button class="br-btn" id="brDrawerBtn">决策链</button>
+      <button class="br-btn" id="br3dBtn">3D 回放</button>
+    </div>
+  </div>
+  <div class="br-now">
+    <div class="br-kicker">你刚说</div>
+    <div class="br-say" id="brSay">正在读取真实会话…</div>
+    <div class="br-meta" id="brMeta"></div>
+  </div>
+  <div class="br-sec">
+    <div class="br-sec-h">最近变化</div>
+    <div id="brRecent"></div>
+  </div>
+  <div class="br-sec">
+    <div class="br-sec-h">一句判断</div>
+    <div class="br-judgement" id="brJudge">—</div>
+    <div class="br-basis" id="brBasis"></div>
+  </div>
+  <div class="br-live" id="brLive"></div>
+</div></div>
+<script>if(new URLSearchParams(location.search).get('brief')==='1')document.body.classList.add('brief-mode');</script>
 
 <script type="importmap">
 {"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/"}}
@@ -10035,6 +10106,125 @@ function init(){
 }
 
 init();
+
+  /* ─────────────────────────────────────────────
+     v0.9.63 · 一屏「此刻」（?brief=1）
+     只改可见展示：从真实 /api/thought-map 抽「此刻 + 最近变化 + 一句判断」，
+     不写会话、不改账本、不碰 3D 状态机；旧视图保留给 ?brief=0 / 全部既有回归。
+     ───────────────────────────────────────────── */
+  function bootBrief(){
+    const q = new URLSearchParams(location.search);
+    const name = (q.get('stream') && q.get('stream') !== 'auto') ? q.get('stream') : 'auto';
+    const url = 'http://127.0.0.1:8770/api/thought-map/' + encodeURIComponent(name) + '?tail=6';
+    let lastSig = '', ticks = 0, changed = 0, lastSync = null;
+    const $ = (id) => document.getElementById(id);
+    $('brDrawerBtn')?.addEventListener('click', () => {
+      const open = !document.body.classList.contains('drawer-open');
+      document.body.classList.toggle('drawer-open', open);
+      $('brDrawerBtn').textContent = open ? '收起决策链' : '决策链';
+      if (open && !MIND.data && typeof startMindStream === 'function') startMindStream(name, 6);
+    });
+    $('br3dBtn')?.addEventListener('click', () => {
+      const u = new URL(location.href);
+      u.searchParams.set('brief', '0');
+      location.href = u.toString();
+    });
+    function briefSig(d){
+      const ts = (d.topics||[]).map(t => t.seq+'|'+t.text+'|'+t.toolCount).join('~');
+      const ds = (d.decisions||[]).map(x => x.seq+'|'+(x.chosen||[]).join('/')+'|'+x.inView).join('~');
+      return ts + '#' + ds + '#' + JSON.stringify(d.stats||{});
+    }
+    function timeOf(ts){
+      if (!ts) return '—';
+      return new Date(ts > 1e12 ? ts : ts*1000).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
+    }
+    function judge(d){
+      const topics = (d.topics||[]).slice().sort((a,b) => a.seq - b.seq);
+      const decisions = (d.decisions||[]).slice().sort((a,b) => a.seq - b.seq);
+      const stats = d.stats || {};
+      const isAdvance = t => String(t.text||'').length <= 24
+        && /^(继续|请继续|P\d+|先提交|推送|跑完|接着)/.test(String(t.text||'').trim());
+      const adv = topics.filter(isAdvance);
+      const inViewFrom = stats.inViewFrom || (decisions.find(x => x.inView) || {}).seq || 1;
+      if (adv.length >= 3){
+        const recent = topics.slice(-10);
+        const rAdv = recent.filter(isAdvance).length;
+        return {
+          text: `最近 ${recent.length} 轮里有 <b>${rAdv} 轮</b>是「继续 / Pxx」这类推进指令，`
+              + `而最初的问题在第 1 轮，模型视野从第 <b>${inViewFrom} 轮</b>起，起点已不在摘要里。`,
+          basis: `依据：第 ${recent.filter(isAdvance).map(t => t.seq).join('、')} 轮 · 视野起点 ${inViewFrom}`
+        };
+      }
+      const rejected = {};
+      for (const dec of decisions) for (const o of (dec.options||[])) if (o.chosen === false){
+        const k = String(o.label||'').trim();
+        if (k) (rejected[k] = rejected[k] || []).push(dec.seq);
+      }
+      const repeated = Object.entries(rejected).filter(([,v]) => v.length >= 2)
+        .sort((a,b) => b[1].length - a[1].length)[0];
+      if (repeated){
+        return { text:`「<b>${escHtml(repeated[0])}</b>」在决策 #${repeated[1].join('、#')} 被放过 ${repeated[1].length} 次，是这条会话里被反复推迟的路。`,
+                 basis:`依据：决策 #${repeated[1].join('、#')}` };
+      }
+      const headers = {};
+      for (const dec of decisions) headers[dec.header||'（无标题）'] = (headers[dec.header||'（无标题）']||0) + 1;
+      const top = Object.entries(headers).sort((a,b) => b[1] - a[1])[0];
+      if (top && decisions.length >= 3 && top[1]/decisions.length >= .7){
+        return { text:`${decisions.length} 次决策里有 <b>${top[1]} 次</b>都在回答「${escHtml(top[0])}」这同一类问题。`,
+                 basis:`依据：共 ${decisions.length} 次 AskUserQuestion` };
+      }
+      return { text:`本会话共 <b>${stats.intentRounds || topics.length} 轮</b>议题、`
+                  + `<b>${stats.decisions || decisions.length} 次决策</b>、`
+                  + `<b>${stats.roadsNotTaken || 0} 条未选之路</b>；模型视野从第 ${inViewFrom} 轮起。`,
+               basis:'依据：真实会话日志确定性投影' };
+    }
+    function render(d){
+      const topics = (d.topics||[]).slice().sort((a,b) => a.seq - b.seq);
+      const stats = d.stats || {};
+      const last = topics[topics.length - 1];
+      $('brScope').textContent = (d.sessionFile ? '真实会话 · ' + d.sessionFile.slice(0,8) : '真实会话')
+        + ' · ' + (stats.intentRounds || topics.length) + ' 轮';
+      $('brSay').textContent = last ? String(last.text || '') : '尚无真实提问';
+      const chosen = (d.decisions||[]).filter(x => last && x.seq === last.seq)
+        .flatMap(x => (x.options||[]).filter(o => o.chosen).map(o => o.label));
+      $('brMeta').innerHTML = last
+        ? `<span>${timeOf(last.ts)} · 第 ${last.seq} 轮</span><span>工具 ${last.toolCount || 0} 次</span>`
+          + (chosen.length ? `<span>选了「${escHtml(chosen.join(' / '))}」</span>` : '')
+        : '';
+      $('brRecent').innerHTML = topics.slice(-3).reverse().map((t,i) => {
+        const dSeqs = (t.decisionSeqs||[]).length ? ' · 决策 #' + t.decisionSeqs.join(',#') : '';
+        return `<div class="br-row${i===0?' cur':''}"><span class="br-seq">#${t.seq}</span>`
+          + `<span class="br-time">${timeOf(t.ts)}</span>`
+          + `<span class="br-text" title="${escHtml(t.text||'')}">${escHtml(t.text||'')}</span>`
+          + `<span class="br-count">工具 ${t.toolCount || 0}${dSeqs}</span></div>`;
+      }).join('') || '<div class="br-empty">尚无记录</div>';
+      const j = judge(d);
+      $('brJudge').innerHTML = j.text;
+      $('brBasis').textContent = j.basis;
+    }
+    const tick = (first) => {
+      fetch(url, {cache:'no-store'})
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(d => {
+          ticks++; lastSync = Date.now();
+          if (d.ok === false) throw new Error(d.error || 'map error');
+          const sig = briefSig(d);
+          if (sig !== lastSig){ lastSig = sig; changed++; render(d); }
+          $('brLive').innerHTML = '<span class="br-dot"></span> 跟随 '
+            + escHtml(d.sessionFile || name) + ' · 同步 '
+            + new Date(lastSync).toLocaleTimeString('zh-CN',{hour12:false})
+            + ' · 轮询 ' + ticks + ' · 更新 ' + changed;
+        })
+        .catch(e => { if (first) $('brSay').textContent = '读取失败：' + e.message; });
+    };
+    tick(true);
+    setInterval(() => tick(false), 1500);
+    window.__cockpitBrief = {
+      get state(){ return { active:true, ticks, changed, lastSync, sig:lastSig }; },
+      get judgement(){ return $('brJudge').textContent; },
+    };
+  }
+  if (new URLSearchParams(location.search).get('brief') === '1') bootBrief();
 
   // ══════════════════════════════════════════════════════════════════════
   //  测试钩子区（TEST-HOOK ZONE）— window.__cockpit
