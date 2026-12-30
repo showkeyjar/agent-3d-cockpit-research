@@ -11105,7 +11105,21 @@ init();
       theme: HOST_THEME.name, themeSource: HOST_THEME.source,
       source: ICE_MODE ? 'ice-pi-runs' : 'workbuddy-session', updates:0 };
     let lastSig = '', ticks = 0, updates = 0;
+    let externalRunsName = '', externalRunsSig = '';
+    // v0.9.80 · DSH 常驻面板：宿主把真实 DSH 会话 runs 投影写到 replay/<name>.json，
+    // 经 postMessage 告知文件名后由本页只读轮询，走同一 method-map@1 投影器。
+    window.__cockpitExternalRuns = (name) => {
+      externalRunsName = /^[A-Za-z0-9_-]{1,80}$/.test(String(name || '')) ? String(name) : '';
+      externalRunsSig = '';
+      if (window.__cockpitMethod) window.__cockpitMethod.source = externalRunsName ? 'dsh-session-runs' : 'workbuddy-session';
+    };
+    window.addEventListener('message', (ev) => {
+      const d = ev && ev.data;
+      if (d && d.type === 'thinking-map:runs-file') window.__cockpitExternalRuns(d.name);
+    });
     function applyMap(d){
+      if (!d) return false;
+      if (externalRunsName) d.source = 'dsh-session-runs';
       const src = window.__cockpitMethod.source;
       window.__cockpitMethod.ticks = ticks;
       window.__cockpitMethod.lastSync = Date.now();
@@ -11118,12 +11132,12 @@ init();
       window.__cockpitMethod.updates = updates;
       window.__cockpitMethod.ticks = ticks;
       window.__cockpitMethod.lastSync = Date.now();
-      window.__cockpitMethod.source = d.source || src;
+      window.__cockpitMethod.source = externalRunsName ? 'dsh-session-runs' : (d.source || src);
       return true;
     }
-    // v0.9.71 · ICE Pi 客户端：真实对话事件经 /api/method-map/runs 走同一投影器
+    // v0.9.71 / v0.9.80 · ICE Pi 与 DSH 常驻面板共用同一 runs 投影器
     window.__cockpitIceApply = (runs) => {
-      if (!ICE_MODE) return;
+      if (!ICE_MODE && !externalRunsName) return;
       fetch('http://127.0.0.1:8770/api/method-map/runs?tail=6', {
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({runs: runs || []}),
@@ -11134,9 +11148,17 @@ init();
     if (ICE_MODE) return;   // 只由 Pi 推流驱动，不轮询 WorkBuddy auto 会话
     const tick = () => {
       ticks++;
-      fetch(url, {cache:'no-store'})
+      const target = externalRunsName ? '/api/replay-runs/' + encodeURIComponent(externalRunsName) : url;
+      fetch(target, {cache:'no-store'})
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(d => { if (d.ok !== false) applyMap(d); })
+        .then(d => {
+          if (!externalRunsName){ if (d.ok !== false) applyMap(d); return; }
+          const runs = Array.isArray(d) ? d : (d.runs || []);
+          const sig = runs.length + ':' + (runs[runs.length - 1]?.seq ?? '') + ':' + (runs[runs.length - 1]?.kind ?? '');
+          if (sig === externalRunsSig) return;
+          externalRunsSig = sig;
+          window.__cockpitIceApply(runs);
+        })
         .catch(() => {});
     };
     tick();

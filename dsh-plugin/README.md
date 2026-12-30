@@ -4,6 +4,8 @@ A DSH tool plugin carrying the *portable* parts of the `agent-3d-cockpit` resear
 
 The Three.js scene, uvicorn 8770, WebSocket streaming, watchdog and 35B single-slot dependency stay in the research repo. What ships here are pure capabilities: the research conclusion about "what counts as real progress", plus an export that makes thinking structure visible.
 
+**Dual-face plugin (v0.3.1)**: the host half registers the five tools below and mirrors each finished DSH turn as a read-only `runs@1` projection into 8770's `replay/dsh-current.json`; the client half (`lib/client.js`) registers a persistent "方法地图" right-sidebar tab that auto-opens on session mount and follows the conversation (2D method outline by default, 3D spatial replay on demand, host-theme adaptive). No per-turn trigger, no separate window, no writes to the session or ledger.
+
 ## Tools (one zero-input entry + one explicit-ledger entry + three atomic)
 
 **Zero-input first**: `session_report_auto` reads the current DSH session log directly (`session.v*.jsonl.zstd`, decompressed with DSH's built-in Node 24 `node:zlib.zstdDecompressSync`) and returns the intent thread, tail=6 horizon, real tool P1 evidence and honesty boundary — no JSON export or paste required. `session_report` remains for explicit ledgers; the three atomic tools stay for single-purpose use.

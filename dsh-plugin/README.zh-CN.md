@@ -1,8 +1,18 @@
 # @xidong-ai/dsh-thinking-map
 
-把 `agent-3d-cockpit` 研究原型里**真正可携带**的能力做成 DSH 工具插件，而不是继续维护一个没人会装的独立 3D 应用。
+把 `agent-3d-cockpit` 研究原型里**真正可携带**的能力做成 DSH dual-face 插件，而不是继续维护一个没人会装的独立 3D 应用。
 
-原型中的万行 Three.js 场景、uvicorn 8770、WebSocket 流式、看门狗与 35B 单槽依赖**不带过来**。带过来的是纯函数能力：研究结论"什么算真进展"，以及让用户看见思考结构的导出。
+- **host 半身**（`lib/index.js`）：五个只读工具 + 每轮结束后把真实 DSH 会话投影到 8770 只读 replay 通道的事件桥。
+- **client 半身**（`lib/client.js`）：在 DSH 右侧栏注册常驻「方法地图」面板，会话挂载即自动打开，随对话自动更新，主题跟随宿主 token。
+- 图形视图本身仍复用 8770 的 `?stream=auto&outline=1` 与 `?live=` / `?runs=` 能力；纯文本 MCP 与五个只读工具不依赖 8770。
+
+## 右侧栏常驻「方法地图」面板（自动，无需每轮触发）
+
+安装并重启 DSH profile 后，任意会话打开时右侧栏自动展开「方法地图」tab（`keepMounted: true`，切会话/收起保持挂载）：
+- 面板正文为 8770 的 2D「思维纲领」：琥珀色「你可能没留意的环节」+「阶段 × 思维工具谱系」，点任一行展开真实证据卡；右上角「空间回放 ↗」可按需切 3D 主干路径。
+- host 半身订阅 `session/event`，每轮 `turn/end` 后只读当前 DSH 会话日志，投影为 `runs@1` 并原子写入 `replay/dsh-current.json`（可经 `COCKPIT_REPLAY_DIR` 覆盖目录）；面板经 `postMessage` 获知文件名后只读轮询，走同一 `method-map@1` 判据。**不写会话、不改账本、不编造决策**。
+- 8770 未启动或目录不存在时静默降级为「面板继续显示 WorkBuddy 自动流」，五个工具不受影响。
+- 主题按 v0.9.78 宿主契约自动适配：初始 `theme=ice-<明暗>`，`host:theme-query`/心跳推送 `host:theme` token。
 
 ## 五个工具（一个零入参入口 + 一个显式账本入口 + 三个原子）
 
@@ -35,7 +45,7 @@ dsh plugin --profile web remove @xidong-ai/dsh-thinking-map
 
 > 实际活跃 profile 是 `~/.dsh/profiles/desktop`（不是 `web`）；`dsh` 不在 PATH，官方 CLI入口为
 > `DSH_HOME=C:/Users/smith/.dsh "D:/tools/Programs/DSH NEXT/DSH NEXT.exe" --expose-internals "D:/tools/Programs/DSH NEXT/resources/app.asar/lib/plugin-cli.js" desktop add ./dsh-plugin`，装完重启 profile 生效。
-> 登记是 effect-based 的：插件 fiber 卸载时五个工具自动撤销，不写用户状态、不改 profile 之外的任何文件。
+> 登记是 effect-based 的：插件 fiber 卸载时五个工具与会话事件桥自动撤销，不写用户状态、不改 profile 之外的任何文件（事件桥只写一份只读投影到 `COCKPIT_REPLAY_DIR` / 8770 的 `replay/`）。
 
 ## 验证
 
@@ -44,7 +54,7 @@ cd dsh-plugin
 node --test test/*.test.js
 ```
 
-测试完全脱离 DSH 宿主运行（用恒等函数代替 `defineTool`），覆盖视野边界、思考地图净化、审计判据、`session_report` 聚合、DSH 会话自动投影与 `exec.signal` 取消契约（22/22，Node 22 与 DSH 自带 Node 24 均通过）。
+测试完全脱离 DSH 宿主运行（用恒等函数代替 `defineTool`；client 半身用 `vm` 模拟 `window.__ModuleLoader__` 与 React），覆盖视野边界、思考地图净化、审计判据、`session_report` 聚合、DSH 会话自动投影、`exec.signal` 取消契约、右侧栏 tab 注册/自动打开/主题握手、`turn/end` 投影写盘与 disposer（31/31，Node 22 与 DSH 自带 Node 24 均通过）。8770 前端另有 `tools/test_dsh_panel.js`（5/5）锁死 `thinking-map:runs-file` 消息到 2D 纲领渲染的链路。
 
 另外，`workbuddy-mcp/test_report_consistency.py` 会比对 DSH 侧 `full-report.js` 与 WorkBuddy 侧 `full_report.py` 对同一账本的输出——structured 逐字段、正文逐字相等（5/5），防止两个宿主的编排层漂移。
 
