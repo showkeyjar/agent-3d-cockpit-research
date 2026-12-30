@@ -217,6 +217,115 @@ def _stage_for_round(seq, text, calls, decisions, prev_stage):
     return prev_stage
 
 
+def _blind_spots(rounds, stages, decisions, tail_intents):
+    """从真实轮次确定性抽「易忽略环节」：视野外 / 无确认推进 / 重复回来 / 未选之路。
+
+    只报告客观存在与真实证据，不判断用户是否真的没注意到，不编造。
+    """
+    out = []
+    total = len(rounds)
+    in_view_from = max(1, total - tail_intents + 1) if total else 1
+    stage_idx_of = {}
+    for s in stages:
+        for k in range(s["seqFrom"], s["seqTo"] + 1):
+            stage_idx_of[k] = s["index"]
+
+    # 1) 视野外：tail 之外仍有真实轮次与决策（进展在账本里累积、在模型语义里衰减）
+    outside = [r for r in rounds if not r["inView"]]
+    if outside:
+        out_dec = [d for d in decisions if d["round"] < in_view_from]
+        out_roads = sum(len(d["rejected"]) for d in out_dec)
+        last_out = outside[-1]["seq"]
+        out.append({
+            "id": "out-of-view",
+            "label": "已掉出视野",
+            "title": "模型视野之外的环节",
+            "hint": ("模型当前只从第 %d 轮起读对话；前 %d 轮（含 %d 次决策、%d 条未选之路）"
+                     "已不在摘要里，但仍在账本中。" % (in_view_from, len(outside), len(out_dec), out_roads)),
+            "evidence": "真实第 1–%d 轮 · tail=%d 视野起点=第 %d 轮"
+                        % (last_out, tail_intents, in_view_from),
+            "stageIndex": stage_idx_of.get(last_out, 1),
+            "roundFrom": outside[0]["seq"], "roundTo": last_out,
+            "metric": len(outside),
+        })
+
+    # 2) 无确认推进：连续 >=3 轮无 AskUserQuestion 且工具调用 >=5 次
+    best, cur = [], []
+    for r in rounds:
+        if r["decisions"]:
+            if len(cur) > len(best):
+                best = cur
+            cur = []
+        else:
+            cur.append(r)
+    if len(cur) > len(best):
+        best = cur
+    if len(best) >= 3:
+        calls_n = sum(r["toolCount"] for r in best)
+        if calls_n >= 5:
+            a, b = best[0]["seq"], best[-1]["seq"]
+            sname = STAGE_BY_ID[best[-1]["stage"]][1]
+            out.append({
+                "id": "silent-run",
+                "label": "无确认推进",
+                "title": "这段路没有问过你",
+                "hint": ("第 %d–%d 轮共 %d 轮、%d 次真实工具调用，期间没有一次 AskUserQuestion 确认，"
+                         "直接推进到了「%s」。" % (a, b, len(best), calls_n, sname)),
+                "evidence": "真实第 %d–%d 轮 · 工具调用 %d 次 · 决策 0 次" % (a, b, calls_n),
+                "stageIndex": stage_idx_of.get(b, 1),
+                "roundFrom": a, "roundTo": b, "metric": len(best),
+            })
+
+    # 3) 重复回来：同一阶段 id 出现 >=2 段（直线视图里不容易看出往返）
+    seen = {}
+    for s in stages:
+        seen.setdefault(s["id"], []).append(s)
+    for sid, ss in seen.items():
+        if len(ss) >= 2:
+            name = STAGE_BY_ID[sid][1]
+            nums = "、".join(str(s["index"]) for s in ss)
+            between = " → ".join(STAGE_BY_ID[s["id"]][1]
+                                 for s in stages[ss[0]["index"]:ss[-1]["index"] - 1])
+            last_s = ss[-1]
+            out.append({
+                "id": "repeated-stage",
+                "label": "回到旧阶段",
+                "title": "「%s」回来了" % name,
+                "hint": ("「%s」出现在第 %s 阶段，中间经过 %s；这种往返在一条直线上不容易看出来。"
+                         % (name, nums, between or "直接相连")),
+                "evidence": "阶段 #%s · 真实第 %s 轮"
+                            % (nums, "、".join("%d–%d" % (s["seqFrom"], s["seqTo"]) for s in ss)),
+                "stageIndex": last_s["index"],
+                "roundFrom": ss[0]["seqFrom"], "roundTo": last_s["seqTo"],
+                "metric": len(ss),
+            })
+
+    # 4) 未选之路堆积：被放弃的候选（含反复被放弃的同一条）
+    rejected = {}
+    for d in decisions:
+        for rej in d["rejected"]:
+            rejected[rej] = rejected.get(rej, 0) + 1
+    n_roads = sum(rejected.values())
+    if n_roads >= 3:
+        top, cnt = sorted(rejected.items(), key=lambda kv: (-kv[1], kv[0]))[0]
+        most_stage = max(stages, key=lambda s: len(s["crossroads"])) if stages else None
+        dec_rounds = [d["round"] for d in decisions if d["rejected"]]
+        out.append({
+            "id": "roads-not-taken",
+            "label": "未选之路 ×%d" % n_roads,
+            "title": "被放弃的候选",
+            "hint": ("一共 %d 条候选被放弃；「%s」被放弃 %d 次。点灰分叉可看当时的问题与最终选了什么。"
+                     % (n_roads, top, cnt)),
+            "evidence": "决策 %d 次 · 未选之路 %d 条 · 重复放弃「%s」%d 次"
+                        % (len(decisions), n_roads, top, cnt),
+            "stageIndex": most_stage["index"] if most_stage else 1,
+            "roundFrom": min(dec_rounds) if dec_rounds else 1,
+            "roundTo": max(dec_rounds) if dec_rounds else 1,
+            "metric": n_roads,
+        })
+    return out
+
+
 def _assemble(rounds, decisions, tail_intents):
     """把已按真实轮次切好的 rounds 装配成 method-map@1（唯一装配核心，不编造）。"""
     total = len(rounds)
@@ -275,13 +384,17 @@ def _assemble(rounds, decisions, tail_intents):
         })
 
     active = stages[-1] if stages else None
+    blind_spots = _blind_spots(rounds, stages, decisions, tail_intents)
     return {
         "schema": "agent-3d-cockpit/method-map@1",
         "note": ("方法地图：从真实会话日志确定性抽取的思维工具与阶段。每枚工具与阶段都带真实证据轮次，"
-                 "未选之路来自 decisions.rejected；规则显式、只读投影，不调用 LLM、不猜测、不做价值判断。"),
+                 "未选之路来自 decisions.rejected；blindSpots=从真实轮次推得的易忽略环节"
+                 "（视野外/无确认推进/重复回来/未选之路），只报客观存在与证据，不判断用户是否真的未留意。"
+                 "规则显式、只读投影，不调用 LLM、不猜测、不做价值判断。"),
         "tailIntents": tail_intents,
         "stages": stages,
         "toolSpectrum": [tool_index[k] for k in tool_index],
+        "blindSpots": blind_spots,
         "activeStage": active["index"] if active else 0,
         "activeTools": active["primaryTools"] if active else [],
         "stats": {
@@ -291,6 +404,8 @@ def _assemble(rounds, decisions, tail_intents):
             "roadsNotTaken": sum(len(d["rejected"]) for d in decisions),
             "toolCalls": sum(len(r["calls"]) for r in rounds),
             "inViewFrom": in_view_from,
+            "outOfViewRounds": sum(1 for r in rounds if not r["inView"]),
+            "blindSpots": len(blind_spots),
         },
     }
 

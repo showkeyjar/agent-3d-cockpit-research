@@ -495,12 +495,15 @@
   #mmDetail .mm-dh b{font-size:12px;color:#5ee0ff;}
   #mmDetail .mm-dh .mm-tag{font-size:9px;color:#a78bfa;border:1px solid rgba(167,139,250,.35);
     border-radius:5px;padding:1px 6px;}
+  #mmDetail .mm-dh .mm-tag.hot{color:#ffb454;border-color:rgba(255,180,84,.4);}
+  #mmDetail .mm-dh b.hot{color:#ffb454;}
   #mmDetail .mm-dh button{margin-left:auto;border:none;background:rgba(255,255,255,.06);
     color:var(--muted);border-radius:5px;width:20px;height:20px;cursor:pointer;font-size:12px;}
   #mmDetail .mm-db{padding:10px 12px;overflow:auto;font-size:11px;line-height:1.65;color:#dbe7ff;}
   #mmDetail .mm-db .mm-k{color:var(--muted);font-size:10px;}
   #mmDetail .mm-db .mm-q{color:#e5e7ff;border-left:2px solid rgba(94,224,255,.45);
     padding-left:8px;margin:5px 0;}
+  #mmDetail .mm-db .mm-q.hot{color:#ffe0b0;border-left-color:rgba(255,180,84,.7);}
   #mmDetail .mm-db .mm-chip{display:inline-block;margin:3px 4px 0 0;padding:1px 6px;
     border-radius:4px;font-size:10px;background:rgba(94,224,255,.09);
     border:1px solid rgba(94,224,255,.22);color:#bfe9ff;}
@@ -1491,7 +1494,7 @@ body.immersive #immersiveHud{display:block;opacity:1;}
 </div>
 
 <!-- v0.9.68/69 · 方法地图交互详情卡：点一下展开、再点一下或点 × 收起，无快捷键与按钮阵列 -->
-<div id="mmHint">点任意节点看证据</div>
+<div id="mmHint">琥珀色 = 你可能没留意的环节 · 点任意节点看证据</div>
 <div id="mmDetail" role="dialog" aria-label="方法地图证据">
   <div class="mm-dh"><b id="mmTitle">—</b><span class="mm-tag" id="mmTag">只读证据</span>
     <button id="mmClose" title="收起">×</button></div>
@@ -10421,22 +10424,22 @@ init();
     }
     // 阶段主路径：走过的连续亮轨，视野外更暗，逐级抬升
     for (let i = 1; i < m; i++){
-      const visible = stages[i].seqFrom >= inViewFrom;
+      const visible = stages[i].inView !== false;
       G.add(glowTube([pts[i-1], pts[i]], 0.14, visible ? '#5ee0ff' : '#33617e', visible ? 0.95 : 0.42, 16));
     }
-    // 视野起点：最左一个视野内阶段站台处的竖绿线
-    const firstVisible = stages.findIndex(s => s.seqFrom >= inViewFrom);
+    // 视野起点：最左一个视野内阶段站台处的竖绿线（inView 与后端同义，支持跨边界阶段）
+    const firstVisible = stages.findIndex(s => s.inView !== false);
     if (firstVisible > 0){
       const p = pts[firstVisible];
       G.add(glowTube([[p[0], -0.6, p[2]], [p[0], p[1] + 5.6, p[2]]], 0.045, '#34f5a0', 0.55, 12));
-      addLbl('视野起点', '#34f5a0', [p[0] - 1.8, p[1] + 5.8, p[2]], 0.95);
+      addLbl('视野起点 · 第 ' + inViewFrom + ' 轮', '#34f5a0', [p[0] - 1.8, p[1] + 5.8, p[2]], 0.95);
     }
     // 每阶段：站台 + 阶段名 + 实际用到的思维工具（2~4 字路牌，带证据轮次）
     let crossLabelDone = false;
     stages.forEach((s, i) => {
       const stageStart = G.children.length;   // v0.9.70：本阶段所有 3D 对象打标，供点选聚焦
       const p = pts[i];
-      const visible = s.seqFrom >= inViewFrom;
+      const visible = s.inView !== false;
       const isActive = s.index === active;
       const orb = nodeOrb(isActive ? '#34f5a0' : (visible ? '#5ee0ff' : '#4c7796'), isActive ? 0.9 : 0.62);
       orb.position.set(p[0], p[1], p[2]);
@@ -10470,12 +10473,12 @@ init();
         addLbl(t.name, t.evidenceKind === 'text' ? '#7fe3d0' : '#9ec2d8',
                [tip[0], tip[1] + 0.85, tip[2]], 0.88);
       });
-      // 未选之路：被否的判据/路径，从对应阶段向左下灰分叉
+      // 未选之路：被否的判据/路径，从对应阶段向左下琥珀分叉（易忽略，提亮但不喧宾夺主）
       const not = (s.crossroads || []).slice(0, 2);
       not.forEach((cr, k) => {
         const tip = [p[0] - 1.6 - k * 0.9, p[1] - 1.9 - k * 0.55, p[2] - 0.8];
-        G.add(glowTube([p, tip], 0.035, '#7d93b8', 0.5, 10));
-        const bud = nodeOrb('#8fa3c8', 0.22);
+        G.add(glowTube([p, tip], 0.035, '#ffb454', 0.62, 10));
+        const bud = nodeOrb('#ffb454', 0.24);
         bud.position.set(tip[0], tip[1], tip[2]);
         bud.userData.methodPick = { type:'roadNot', stageIndex: i, roadIndex: k, label: cr.label };
         bud.userData.mirror = { label: cr.label, sub: '未选之路 · 第 ' + cr.round + ' 轮' };
@@ -10484,7 +10487,7 @@ init();
       });
       if (not.length && !crossLabelDone){
         crossLabelDone = true;
-        addLbl('未选之路', '#a8b8d8', [p[0] - 3.4, p[1] - 2.7, p[2] - 0.8], 0.95);
+        addLbl('未选之路', '#ffb454', [p[0] - 3.4, p[1] - 2.7, p[2] - 0.8], 0.95);
       }
       // 递归打标：orb 为 Group，其内部 core 子对象也要随阶段淡化/恢复
       for (let j = stageStart; j < G.children.length; j++)
@@ -10494,7 +10497,38 @@ init();
     const activeIdx = Math.max(0, active - 1);
     const ap = pts[activeIdx];
     const nowTool = (d.activeTools || []).slice(-1)[0] || '显影';
-    addLbl('此刻 · ' + nowTool, '#5ee0ff', [ap[0] + 2.0, ap[1] + 3.9, ap[2]], 1.15).userData.methodStage = activeIdx;
+    addLbl('此刻 · ' + nowTool, '#5ee0ff', [ap[0] + 0.6, ap[1] + 4.1, ap[2]], 1.15).userData.methodStage = activeIdx;
+    // v0.9.72 · 易忽略环节提醒（blindSpots）：琥珀色节点 + 路牌，点一下展开真实证据。
+    // 只报客观存在与轮次/数字，不判断用户是否真的没注意到；零新按钮、零快捷键。
+    const spotByStage = {};
+    (d.blindSpots || []).forEach((b) => {
+      const si = Math.max(0, Math.min(m - 1, (b.stageIndex || 1) - 1));
+      const p = pts[si];
+      const k = spotByStage[si] || 0;
+      spotByStage[si] = k + 1;
+      // 最右两阶段右侧空间不足，改挂正下方；中间阶段挂右上方，避开工具球与未选之路
+      const tip = si < m - 2
+        ? [p[0] + 1.7, p[1] + 0.7 + k * 1.35, p[2] + 1.1]
+        : [p[0] - 0.4, p[1] - 4.0 - k * 1.6, p[2] + 1.4];
+      const line = glowTube([p, tip], 0.045, '#ffb454', 0.72, 10);
+      line.traverse(x => { x.userData.methodStage = si; });
+      G.add(line);
+      const bud = nodeOrb('#ffb454', 0.36);
+      bud.position.set(tip[0], tip[1], tip[2]);
+      bud.userData.methodPick = { type:'blind', stageIndex: si, blindId: b.id, label: b.label };
+      bud.userData.mirror = { label: b.label, sub: b.title || '易忽略环节' };
+      bud.traverse(x => { x.userData.methodStage = si; });
+      G.add(bud);
+      journeyOrbs.push(bud);
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.56, 0.72, 32),
+        new THREE.MeshBasicMaterial({color:'#ffb454', side:THREE.DoubleSide, transparent:true, opacity:0.85, depthWrite:false})
+      );
+      halo.position.set(tip[0], tip[1], tip[2]);
+      halo.userData.methodStage = si;
+      G.add(halo);
+      addLbl(b.label, '#ffb454', [tip[0], tip[1] + 0.9, tip[2]], 1.0).userData.methodStage = si;
+    });
     const branches = (d.stats && d.stats.roadsNotTaken) || 0;
     _methodData = d;
     window.__cockpitMethod = {
@@ -10502,6 +10536,7 @@ init();
       activeTools: (d.activeTools || []).slice(), branches: branches,
       stageNames: stages.map(s => s.name), labels: labels.slice(),
       toolNames: (d.toolSpectrum || []).map(t => t.name),
+      blindSpots: (d.blindSpots || []).map(b => ({ id: b.id, label: b.label, title: b.title })),
       pickables: journeyOrbs.filter(o => o.userData.methodPick).length,
       selected: null,
     };
@@ -10614,6 +10649,14 @@ init();
            ? `<div class="mm-k">最终选了：<span class="mm-chip">${cr.chosen.map(escHtml).join('</span><span class="mm-chip">')}</span></div>` : '')
         + `<div class="mm-k" style="margin-top:6px">放弃的路：<span class="mm-chip not">${escHtml(cr.label || pick.label)}</span></div>`;
     }
+    if (pick.type === 'blind'){
+      const b = (d.blindSpots || []).find(x => x.id === pick.blindId) || {};
+      return `<div class="mm-k">${escHtml(b.title || '易忽略环节')}</div>`
+        + `<div class="mm-q hot">${escHtml(b.hint || '')}</div>`
+        + `<div class="mm-k">证据：${escHtml(b.evidence || '')}</div>`
+        + `<div class="mm-k" style="margin-top:6px">关联阶段：${escHtml((mmStageAt(pick.stageIndex) || {}).name || '—')}`
+        + ` · 真实第 ${b.roundFrom || '—'}–${b.roundTo || '—'} 轮</div>`;
+    }
     return '';
   }
   function clearMethodSel(){
@@ -10634,9 +10677,13 @@ init();
     document.getElementById('mmHint')?.classList.add('seen');  // 点过一次即隐去引导，不再占视线
     _methodSel = pick;
     _methodSelObj = orb || null;
-    document.getElementById('mmTitle').textContent = pick.label || '—';
-    document.getElementById('mmTag').textContent = pick.type === 'stage' ? '阶段证据'
-      : pick.type === 'tool' ? '工具证据' : '未选之路';
+    const titleEl = document.getElementById('mmTitle'), tagEl = document.getElementById('mmTag');
+    titleEl.textContent = pick.label || '—';
+    titleEl.classList.toggle('hot', pick.type === 'blind');
+    tagEl.classList.toggle('hot', pick.type === 'blind');
+    tagEl.textContent = pick.type === 'stage' ? '阶段证据'
+      : pick.type === 'tool' ? '工具证据'
+      : pick.type === 'blind' ? '提醒 · 易忽略环节' : '未选之路';
     document.getElementById('mmBody').innerHTML = methodDetailHtml(pick);
     card.classList.add('show');
     if (orb) _methodRing = _methodRingMesh(orb.position, 0.7, 0.88, '#5ee0ff', 0.85);
@@ -10657,7 +10704,7 @@ init();
       const src = window.__cockpitMethod.source;
       window.__cockpitMethod.ticks = ticks;
       window.__cockpitMethod.lastSync = Date.now();
-      const sig = JSON.stringify([d.activeStage, d.activeTools, d.stats,
+      const sig = JSON.stringify([d.activeStage, d.activeTools, d.stats, d.blindSpots,
         (d.stages || []).map(s => [s.index, s.name, s.seqFrom, s.seqTo,
           (s.tools || []).map(t => t.name), (s.crossroads || []).length])]);
       if (sig === lastSig) return false;

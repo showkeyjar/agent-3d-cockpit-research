@@ -69,7 +69,9 @@ async function waitRuns(page, timeoutMs){
   ok('机位仍守轨道不变量', Math.abs(st.anchor + Math.PI/2) < 1e-6, String(st.anchor));
 
   // 4) 3D 内嵌路牌：阶段名 + 视野起点 + 未选之路 + 此刻（与真实主信号同源）
-  const need = map.stages.map(s => s.name).concat(['视野起点', '未选之路']);
+  const need = map.stages.map(s => s.name).concat(
+    ['视野起点 · 第 ' + map.stats.inViewFrom + ' 轮', '未选之路'],
+    (map.blindSpots || []).map(b => b.label));
   ok('3D 阶段与锚点齐备', need.every(x => st.labels.includes(x)), JSON.stringify(st.labels));
   const nowTool = (map.activeTools || []).slice(-1)[0] || '显影';
   ok('此刻锚点与当前思维工具同源', st.labels.includes('此刻 · ' + nowTool),
@@ -159,7 +161,8 @@ async function waitRuns(page, timeoutMs){
   ok('最简 URL 无需 map=1 即出决策轨迹', ix.mode === 'method-mode'
      && ix.tmRight > 0 && ix.chromeHidden && ix.oldButtonsHidden,
      JSON.stringify({ mode: ix.mode, chromeHidden: ix.chromeHidden, oldButtonsHidden: ix.oldButtonsHidden }));
-  ok('一行极简引导', ix.hintShown && ix.hint === '点任意节点看证据', JSON.stringify([ix.hintShown, ix.hint]));
+  ok('一行极简引导', ix.hintShown && /琥珀色/.test(ix.hint) && /点任意节点看证据/.test(ix.hint),
+     JSON.stringify([ix.hintShown, ix.hint]));
   ok('3D 图元全部可点且未被侧栏遮挡', ix.pickables > 8
      && ix.pts.length === ix.pickables
      && ix.pts.every(x => x.x > ix.tmRight + 10 && x.x < 1430 && x.y > 60 && x.y < 840),

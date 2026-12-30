@@ -223,5 +223,62 @@ class MethodMapTest(unittest.TestCase):
         self.assertTrue(d["stages"])
 
 
+    def test_blind_spots_synthetic_four_kinds_with_real_evidence(self):
+        """v0.9.72 · 易忽略环节四类均从真实轮次确定性推出，数字与证据自洽。"""
+        rows = [msg_user("为什么用不起来，分析原因", 100)]
+        rows += [tool_call("c%d" % i, "Bash", 100 + i, {"command": "git status"}) for i in range(25)]
+        for k in (2, 3, 4):
+            ts = 100 + k * 100
+            rows += [msg_user("先修第%d项" % k, ts),
+                     ask("a%d" % k, [{"question": "选哪个", "options": [OPT("A"), OPT("B")]}], ts + 10),
+                     tool_result("a%d" % k, "选哪个 → A", ts + 12)]
+        for k in range(5, 10):
+            ts = 100 + k * 100
+            rows.append(msg_user("不要这样太抽象" if k == 7 else "继续第%d轮" % k, ts))
+            rows += [tool_call("t%d_%d" % (k, j), "test_x", ts + j, {"command": "test_x"}) for j in range(3)]
+        d = self.project(rows, tail=2)
+        spots = {b["id"]: b for b in d["blindSpots"]}
+        self.assertEqual(set(spots), {"out-of-view", "silent-run", "repeated-stage", "roads-not-taken"})
+        self.assertEqual(d["stats"]["outOfViewRounds"], 7)
+        self.assertEqual(d["stats"]["blindSpots"], 4)
+        self.assertIn("7 轮", spots["out-of-view"]["hint"])
+        self.assertIn("3 次决策", spots["out-of-view"]["hint"])
+        self.assertEqual(spots["silent-run"]["roundFrom"], 5)
+        self.assertEqual(spots["silent-run"]["roundTo"], 9)
+        self.assertIn("15 次", spots["silent-run"]["hint"])
+        self.assertIn("装置化", spots["repeated-stage"]["hint"])
+        self.assertEqual(spots["roads-not-taken"]["metric"], 3)
+        self.assertIn("B", spots["roads-not-taken"]["hint"])
+        for b in spots.values():
+            self.assertTrue(b["title"] and b["hint"] and b["evidence"])
+            self.assertTrue(1 <= b["stageIndex"] <= len(d["stages"]))
+            self.assertLessEqual(b["roundFrom"], b["roundTo"])
+
+    def test_real_session_blind_spots_are_traceable(self):
+        d = mm.project(mm.resolve_session_path("auto"), tail_intents=6)
+        spots = {b["id"]: b for b in d["blindSpots"]}
+        self.assertIn("out-of-view", spots)
+        self.assertEqual(spots["out-of-view"]["metric"], d["stats"]["outOfViewRounds"])
+        self.assertIn("silent-run", spots)
+        self.assertIn("roads-not-taken", spots)
+        self.assertEqual(spots["roads-not-taken"]["metric"], d["stats"]["roadsNotTaken"])
+        for b in d["blindSpots"]:
+            self.assertTrue(b["title"] and b["hint"] and b["evidence"])
+            self.assertTrue(1 <= b["stageIndex"] <= len(d["stages"]))
+            self.assertLessEqual(b["roundFrom"], b["roundTo"])
+            self.assertLessEqual(b["roundTo"], d["stats"]["intentRounds"])
+
+    def test_pi_runs_do_not_fabricate_blind_spots(self):
+        runs = [
+            {"seq": 1, "kind": "intent", "context": "为什么这个界面用不起来"},
+            {"seq": 2, "kind": "tool", "context": "curl -s http://127.0.0.1:8770/api/health"},
+            {"seq": 3, "kind": "intent", "context": "操作上一定也要足够简单"},
+            {"seq": 4, "kind": "tool", "context": "test_space_view.js"},
+        ]
+        d = mm.project_runs(runs, tail_intents=6)
+        self.assertEqual([b["id"] for b in d["blindSpots"]], [])
+        self.assertEqual(d["stats"]["blindSpots"], 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
