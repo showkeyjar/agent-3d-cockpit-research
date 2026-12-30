@@ -100,6 +100,13 @@ derive_unselected_paths = REPORT_IMPL.derive_unselected_paths
 render_summary_md = REPORT_IMPL.render_summary_md
 postmessage_payload = REPORT_IMPL.postmessage_payload
 
+# method-map@1 确定性投影（宿主 MCP / skill / 8770 网页视图共用同一真相源）
+METHOD_MAP_IMPL = _load_module("_progress_core_method_map", _HERE / "method_map.py")
+METHOD_MAP_SCHEMA = METHOD_MAP_IMPL.METHOD_MAP_SCHEMA
+project_method_map = METHOD_MAP_IMPL.project
+project_method_runs = METHOD_MAP_IMPL.project_runs
+resolve_method_session_path = METHOD_MAP_IMPL.resolve_session_path
+
 
 __all__ = [
     "CONTRACT", "CORE_VERSION", "TAIL", "REPORT_SCHEMA", "PROFILES",
@@ -110,4 +117,6 @@ __all__ = [
     "is_real_turn", "digest_horizon", "audit_progress",
     "build_report", "derive_summary", "derive_unselected_paths",
     "render_summary_md", "postmessage_payload",
+    "METHOD_MAP_SCHEMA", "project_method_map", "project_method_runs",
+    "resolve_method_session_path",
 ]

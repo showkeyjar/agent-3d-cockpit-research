@@ -7,8 +7,10 @@ thinking-map MCP Server — 把 DSH 插件的纯函数能力封装成 WorkBuddy 
   - 零后端依赖：不需要 uvicorn 8770 / 看门狗 / 35B 单槽 / WebSocket；
   - 零 DOM / 零 Three.js：只做只读投影，输入全部由调用方显式给出；
 
-六个工具（2026-12-29 起）：
-  - session_report_auto 【宿主自动入口·零入参】只读 WorkBuddy 当前会话 jsonl，出决策骨架+P1 证据；
+七个工具（2026-12-30 起）：
+  - session_report_auto 【宿主自动入口·零入参】只读 WorkBuddy 当前会话 jsonl，
+    一次出决策骨架 + 阶段×思维工具谱系 + 你可能没留意的环节 + P1 证据；
+  - method_map        【方法纲领·零入参】只出阶段×工具谱系与客观盲点提醒（兼容 ICE Pi runs）；
   - session_report    【显式账本入口】喂一份账本，一次出审计+视野+脑图+大纲+轨迹；
   - thinking_map_build / digest_horizon / progress_audit  三个原子只读工具（保留，供单用）；
   - ledger_persist   唯一写盘工具（把导出账本落盘）。
@@ -36,13 +38,19 @@ from thinking_map_core import (
 )
 from ledger_store import LedgerError, persist_ledger
 from full_report import build_full_report
-from conversation_adapter import build_auto_report
+from conversation_adapter import build_auto_report, format_method_map
+from progress_core.method_map import (
+    project as project_method_map,
+    project_runs as project_method_runs,
+    resolve_session_path as resolve_method_session_path,
+)
 
 server = MCPServer(
     name="thinking-map",
-    title="思考地图与进展真实性审计",
+    title="思考地图、方法地图与进展真实性审计",
     instructions=(
         "把语义分叉树、会话事件与轮次账本转成可编辑的思考地图（Mermaid 脑图 + 大纲 + 轨迹），"
+        "或零入参只读宿主真实会话日志，产出决策骨架、阶段×思维工具谱系与「你可能没留意的环节」，"
         "计算 tail=6 模型视野边界，并按 P1/P2/P3 审计执行轮是否真有进展。"
         "所有工具都是只读投影：输入必须由调用方提供真实数据，不得编造候选或轮次；"
         "P4 可感知性与用户收益无法从账本判定，一律标【真人】待验。"
@@ -228,16 +236,73 @@ async def session_report(
 
 
 @server.tool()
+async def method_map(
+    session_id: str = "auto",
+    tail_intents: int = 6,
+    runs_json: str = "",
+) -> str:
+    """【方法纲领·零入参】只读当前真实会话，出「阶段 × 思维工具谱系」与「你可能没留意的环节」。
+
+    与 8770 网页视图的 method-map@1 共用同一套确定性纯函数判据，不依赖后端服务。
+    思维工具（归因/拆解/收敛/构造/验证/固化/纠偏/显影）与阶段全部由真实提问文本、
+    真实工具名/命令与真实 AskUserQuestion 决策推导，每枚工具带证据轮次；
+    盲点提醒只报四类客观事实（视野外 / 无确认推进 / 回到旧阶段 / 未选之路堆积），
+    不判断用户是否真的没留意，不做价值判断。
+
+    Args:
+        session_id: 缺省 "auto" 自动锁定最近活跃的会话 jsonl（白名单校验）。
+        tail_intents: 语义视野窗口（意图轮数），缺省 6。
+        runs_json: 可选，ICE Pi 推来的 runs 账本（整包或裸数组）；提供时优先用它，
+            此时没有结构化 AskUserQuestion，不编造决策与未选之路。
+
+    只读投影：不写会话、不调 LLM、不新增完成信号；P4 与用户收益【真人】待验。
+    """
+    if runs_json:
+        try:
+            payload = json.loads(runs_json)
+            runs = payload.get("runs") if isinstance(payload, dict) else payload
+            mm = project_method_runs(runs, tail_intents=tail_intents)
+            src = "ICE Pi runs（显式账本）"
+        except Exception as e:
+            return f"method_map 输入错误：{e}"
+    else:
+        try:
+            fp = resolve_method_session_path(session_id)
+            mm = project_method_map(fp, tail_intents=tail_intents)
+            src = fp.name
+        except Exception as e:
+            return (f"method_map 读取失败（请确认宿主会话日志存在，"
+                    f"或改用 runs_json 显式提供账本）：{e}")
+
+    return "\n".join([
+        "# 方法地图 · 阶段 × 思维工具谱系",
+        "",
+        f"- 数据源：`{src}`（只读） · 契约：`{mm['schema']}` · tail={mm['tailIntents']}",
+        "",
+        *format_method_map(mm),
+        "---",
+        "",
+        "## 诚实边界（不可回退）",
+        "",
+        "- 规则确定性投影，不调用 LLM、不猜测、不做价值判断；只报客观存在与真实证据轮次。",
+        "- 本报告只证明「信息在真实日志里、投影算对了」，**不证明**用户感到进展或思考更好；"
+        "P4 可感知性与用户收益属【真人】待验。",
+    ])
+
+
+@server.tool()
 async def session_report_auto(
     session_id: str = "auto",
     tail_intents: int = 6,
     tools_per_intent: int = 4,
 ) -> str:
-    """【宿主自动入口·零入参】直接只读 WorkBuddy 当前会话日志，一次出决策骨架 + 未选之路 + P1 工具证据。
+    """【宿主自动入口·零入参】直接只读 WorkBuddy 当前会话日志，一次出决策骨架 + 阶段×工具谱系 + 没留意的环节 + P1 证据。
 
     不需要手工导出 runs.json，也不启动 8770 / uvicorn / 模型端点。
-    决策骨架来自真实 AskUserQuestion 事件与用户选择；工具成功执行按 P1 硬证据计入，
-    source 原样为 user / tool / assistant，不冒充 llm 执行链，也不套用 llm 四态审计判据。
+    决策骨架来自真实 AskUserQuestion 事件与用户选择；阶段 × 思维工具谱系与四类客观盲点提醒
+    与 `method_map` / 8770 网页视图共用同一套 method-map@1 判据；
+    工具成功执行按 P1 硬证据计入，source 原样为 user / tool / assistant，
+    不冒充 llm 执行链，也不套用 llm 四态审计判据。
 
     Args:
         session_id: 缺省 "auto" 自动锁定最近活跃的会话 jsonl；也可传明确 sessionId（白名单校验）。

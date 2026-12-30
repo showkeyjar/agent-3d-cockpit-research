@@ -7,7 +7,8 @@ conversation_adapter.py — 宿主会话日志的零入参只读适配器（Work
   thinking_map_mcp_server 原有的 5 个工具全部要求调用方传 `*_json` 字符串，
   而宿主并没有把自身账本交给工具的通道 —— 用户被迫手工倒数据，工具因此常年闲置。
   本模块复用 prototype/backend 里已验证的两个纯函数投影器（零 uvicorn / 零 Three.js），
-  直接只读宿主的真实会话 jsonl，产出「决策骨架 + 诚实 P1 证据统计」报告。
+  直接只读宿主的真实会话 jsonl，产出「决策骨架 + 阶段×思维工具谱系 +
+  你可能没留意的环节 + 诚实 P1 证据统计」报告。
 
 判据域隔离（不可回退）：
   `thinking_map_core.audit_progress()` 是为本项目原型的 LLM 执行链定义的，
@@ -35,6 +36,7 @@ for _p in (str(_ROOT), str(_BACKEND_DIR)):
 
 import session_stream  # noqa: E402
 import thought_map  # noqa: E402
+from progress_core.method_map import project as project_method_map  # noqa: E402
 from progress_core.workbuddy_report import build_report_from_projections  # noqa: E402
 
 
@@ -87,6 +89,59 @@ def _format_decisions(tm: dict) -> list[str]:
     return lines
 
 
+def format_method_map(mm: dict, stage_no: str = "", blind_no: str = "") -> list[str]:
+    """把 method-map@1 转成可直接阅读的两节文本：阶段×工具谱系 + 没留意的环节。"""
+    lines: list[str] = []
+    stats = mm.get("stats") or {}
+    lines.extend([
+        f"## {stage_no}阶段 × 思维工具谱系",
+        "",
+        "- 意图轮 " + str(stats.get("intentRounds", 0))
+        + " · 阶段 " + str(stats.get("stages", 0))
+        + " · 工具谱系 " + str(len(mm.get("toolSpectrum") or []))
+        + " · 当前阶段 #" + str(mm.get("activeStage", 0))
+        + "（" + "、".join(mm.get("activeTools") or []) + "）",
+        "",
+    ])
+    for s in mm.get("stages") or []:
+        mark = "视野内" if s.get("inView") else "视野外"
+        tools = s.get("tools") or []
+        tool_names = "、".join(str(t.get("name", "")) for t in tools)
+        text_seqs = sorted({seq for t in tools if t.get("evidenceKind") == "text"
+                            for seq in (t.get("evidenceSeqs") or [])})
+        cross = len(s.get("crossroads") or [])
+        lines.append(
+            f"### 阶段 #{s.get('index')} {s.get('name')}（第 {s.get('seqFrom')}–{s.get('seqTo')} 轮 · {mark}）"
+        )
+        lines.append("- 用到的思维工具：" + (tool_names or "（无确定性命中，不编造）"))
+        lines.append("- 文本证据轮次：" + ("、".join(f"第 {k} 轮" for k in text_seqs[:6])
+                                    if text_seqs else "仅工具调用证据"))
+        lines.append("- 未选之路：" + str(cross) + " 条")
+        if s.get("focusText"):
+            lines.append("- 末轮原话：" + str(s["focusText"]))
+        lines.append("")
+    spectrum = mm.get("toolSpectrum") or []
+    if spectrum:
+        lines.append("工具谱系（跨阶段复用）：" + "、".join(
+            f"{t.get('name')}（阶段 {'/'.join(str(x) for x in (t.get('stages') or []))}）"
+            for t in spectrum
+        ))
+        lines.append("")
+
+    lines.extend([f"## {blind_no}你可能没留意的环节", ""])
+    blind = mm.get("blindSpots") or []
+    if not blind:
+        lines.append("- （本次窗口内没有可溯源的客观提醒；不编造）")
+    for b in blind:
+        lines.append(f"### {b.get('label', '')}：{b.get('title', '')}")
+        lines.append("- " + str(b.get("hint", "")))
+        lines.append("- 客观证据：" + str(b.get("evidence", "")))
+        lines.append("")
+    lines.append("> 只报告日志中客观存在的事实与证据，不判断你是否真的没留意，也不做价值判断。")
+    lines.append("")
+    return lines
+
+
 def build_auto_report(
     session_id: str = "auto",
     tail_intents: int = 6,
@@ -94,7 +149,7 @@ def build_auto_report(
     projects_dir: str | None = None,
     project_slug: str = "d-code-ai-agent-3d-cockpit-research",
 ) -> dict[str, Any]:
-    """从真实会话 jsonl 生成「决策骨架 + 诚实 P1 证据统计」只读报告。
+    """从真实会话 jsonl 生成「决策骨架 + 阶段×工具谱系 + 没留意的环节 + P1 证据」只读报告。
 
     session_id='auto' 取该 slug 下最近修改的 .jsonl；也可传明确的文件名（不含 .jsonl），
     由 thought_map.resolve_session_path 白名单校验，杜绝目录穿越。
@@ -105,6 +160,7 @@ def build_auto_report(
     path = thought_map.resolve_session_path(session_id, **kwargs)
 
     tm = thought_map.project(path, tail_intents=tail_intents)
+    mm = project_method_map(path, tail_intents=tail_intents)
     stream = session_stream.project(
         path,
         project_slug=project_slug,
@@ -132,7 +188,8 @@ def build_auto_report(
         "## 一、决策骨架与未选之路",
         "",
         *_format_decisions(tm),
-        "## 二、意图主线",
+        *format_method_map(mm, stage_no="二、", blind_no="三、"),
+        "## 四、意图主线",
         "",
     ]
     for topic in tm.get("topics") or []:
@@ -167,6 +224,7 @@ def build_auto_report(
             "counts": counts,
             "decisions": tm.get("decisions") or [],
             "topics": tm.get("topics") or [],
+            "method_map": mm,
             "tail_intents": tm.get("tailIntents", tail_intents),
         },
         "progress_report": progress_report,
