@@ -38,6 +38,17 @@
 - `tools/open_cockpit.py`：独立常驻窗口默认 URL 带 `brief=1`。
 - `tools/test_brief_view.js`：10/10；既有受影响回归 `test_thought_map_ui` 14/14、`test_stream_rolling` 10/10、`test_progress_report_ui` 13/13、`test_session_stream` 10/10 全绿。
 
+## 二次纠偏与落地（v0.9.64，`?space=1`）
+
+用户进一步明确：**不要把 3D 展示能力放弃，尽量不要让我看文字，智能体满屏文字已经够多**。v0.9.63 的文字一屏虽清掉了假状态，但仍是文字卡片，方向不对。已改为默认纯 3D 空间视图：
+
+- `prototype/index.html` 新增 `SPACE_MODE` / `spaceNodePos` / `spaceFrameCamera` / `renderSpaceBranches` / `bootSpace`：近处=此刻、远处=历史；提问 / 工具 / 回答三条平行亮轨 + 跨轨细丝；模型视野内节点整体抬高成亮带 + 视野起点横跨亮线；未选之路按最近 N 个真实决策画出侧方灰分叉；当前节点放大 + 静态水平光环；地面刻度线给纵深参照。全程无文字牌、无面板、无动效，右上角仅一个静默绿点表示联动；机位仍守轨道不变量（`camAnchorYaw=-π/2`，眼位 1.35m）。
+- 3D 扁带根因：节点球半径（1.05/0.72）大于 z 间距（1.55m）且同轨连线太暗，导致挤成一条线；缩小球、拉开 z 间距与三轨间距、提亮轨道后解决。
+- `tools/open_cockpit.py` 独立常驻窗口默认改为 `?stream=auto&tail=6&tools=2&space=1&standalone=1`。
+- `tools/test_space_view.js` 9/9；`test_brief_view` 10/10、3D 不变量 `test_rail_camera` 14/14、`test_replay` 17/17 及 4 组 stream/map/report 回归全绿。
+
+**当前定的展示标准**：3D 为主、图形承载信息、文字只做可选注解；判断界面不以验收为口径（见顶部撤回声明）。
+
 ## 证据边界
 
 本文只评展示本身，不调整任何假设状态，也不以验收读数作为评价依据。

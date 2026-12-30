@@ -113,9 +113,9 @@ def open_standalone_window() -> bool:
     chrome = next((p for p in CHROME_CANDIDATES if Path(p).is_file()), None)
     if not chrome:
         return False
-    # v0.9.63 · 默认一屏「此刻」（?brief=1）：此刻一句 + 最近变化 + 一句判断；
-    # 决策链收抽屉、3D 退回按需回放。旧视图仍可用 ?brief=0 打开。
-    url = BASE + "/?stream=auto&map=1&tail=6&tools=2&brief=1&standalone=1"
+    # v0.9.64 · 默认 3D 空间视图（?space=1）：三轨/视野亮带/未选之路分叉/当前焦点全在 3D，
+    # 零文字面板；旧视图 ?brief=0、文字一屏 ?brief=1 均保留。
+    url = BASE + "/?stream=auto&tail=6&tools=2&space=1&standalone=1"
     args = [
         chrome,
         "--app=" + url,
@@ -157,16 +157,16 @@ def main() -> int:
 
     print(f"[2/3] LLM 8083 状态: {llm_status()}")
     if standalone:
-        print(f"[3/3] 打开独立常驻窗口: {BASE}/?stream=auto&map=1&brief=1&standalone=1")
+        print(f"[3/3] 打开独立常驻窗口: {BASE}/?stream=auto&tail=6&tools=2&space=1&standalone=1")
         if not open_standalone_window():
             print("      未找到 Chrome，回退默认浏览器普通标签页。")
             try:
-                webbrowser.open(BASE + "/?stream=auto&map=1&tail=6&tools=2&brief=1&standalone=1")
+                webbrowser.open(BASE + "/?stream=auto&tail=6&tools=2&space=1&standalone=1")
             except Exception:
                 pass
         else:
             print("      已启动独立窗口（隔离 profile，关掉日常 Chrome 不影响它）。")
-            print("      默认一屏「此刻」，每 1.5s 跟随真实对话流；决策链与 3D 回放按需打开。")
+            print("      默认纯 3D 空间视图，每 1.5s 跟随真实对话流；无文字面板。")
     else:
         print(f"[3/3] 打开驾驶舱: {BASE}/")
         try:

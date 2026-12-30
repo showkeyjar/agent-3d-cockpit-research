@@ -1078,6 +1078,16 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   .br-live{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--muted);margin-top:10px;}
   .br-dot{width:6px;height:6px;border-radius:50%;background:#34f5a0;box-shadow:0 0 8px #34f5a0;}
   .br-empty{color:var(--muted);font-size:12px;}
+  /* v0.9.64 · 3D 空间视图（?space=1）：3D 为主、文字全收，只留一个静默联动点 */
+  body.space-mode #headbar, body.space-mode #tmPanel, body.space-mode #replayPanel,
+  body.space-mode #progressHud, body.space-mode #cameraHud, body.space-mode #nowBar,
+  body.space-mode #inputBar, body.space-mode #legend, body.space-mode #loader,
+  body.space-mode #proofBar, body.space-mode #cardContainer, body.space-mode #emptyState,
+  body.space-mode #toast, body.space-mode #briefView, body.space-mode #clarifyDock,
+  body.space-mode #explainCard{display:none !important;}
+  #spaceDot{display:none;position:fixed;top:18px;right:20px;z-index:30;width:7px;height:7px;
+    border-radius:50%;background:#34f5a0;box-shadow:0 0 10px #34f5a0;}
+  body.space-mode #spaceDot{display:block;}
 </style>
 <script>
 /* FI-08（v0.9.52）· UI 文案层 i18n — 核心界面层（HUD/凭据/按钮/状态词）
@@ -1546,7 +1556,14 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   </div>
   <div class="br-live" id="brLive"></div>
 </div></div>
-<script>if(new URLSearchParams(location.search).get('brief')==='1')document.body.classList.add('brief-mode');</script>
+<script>
+(function(){
+  var p = new URLSearchParams(location.search);
+  if (p.get('space') === '1') document.body.classList.add('space-mode');
+  else if (p.get('brief') === '1') document.body.classList.add('brief-mode');
+})();
+</script>
+<div id="spaceDot"></div>
 
 <script type="importmap">
 {"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/"}}
@@ -9221,6 +9238,8 @@ const LIVE_MODE_LABEL = STANDALONE ? ' <b style="color:#7fe3d0">常驻独立窗�
 // v0.9.61 · map 模式：3D 节点照常随 stream 长，但旧流水账面板不再渲染（交给思考地图面板），
 // 否则 stream 每次轮询都会把 replayPanel 重新 show 出来、两个面板叠在一起。
 const MAP_MODE = new URLSearchParams(location.search).get('map') === '1';
+// v0.9.64 · 3D 空间视图（?space=1）：3D 为主、文字全收，信息靠纵深/分层/连线/视野带表达
+const SPACE_MODE = new URLSearchParams(location.search).get('space') === '1';
 function replayParsePayload(text){
   let data;
   try { data = JSON.parse(text); }
@@ -9303,7 +9322,7 @@ function replayColor(r, inView, isReal){
   return inView ? '#34f5a0' : '#ffd23f';   // 视野内绿 / 已掉出琥珀
 }
 function renderReplayPanel(){
-  if (MAP_MODE) return;   // 思考地图模式：3D 节点照长，旧流水账面板不渲染、不抢占
+  if (MAP_MODE || SPACE_MODE) return;   // 文字面板不渲染，3D 节点照长、不抢占
   const panel = document.getElementById('replayPanel');
   const body = document.getElementById('rpBody');
   const note = document.getElementById('rpNote');
@@ -9464,6 +9483,29 @@ function replaySeqSprite(text, color){
   sp.scale.set(2.6, 1.3, 1);
   return sp;
 }
+// v0.9.64 · 3D 空间布局：近处=此刻，远处=历史；按事件类型分轨，视野内抬高成亮带。
+// 信息由空间位置/高度/颜色/连线承载，不靠文字牌。只改回放节点，不碰 journey 与相机不变量。
+function spaceNodePos(i, n, r, kept, real){
+  const kind = r && r.kind;
+  const inView = kept.has(r.seq);
+  const z = -(4 + (n - 1 - i) * 3.1);
+  let x, y;
+  if (kind === 'intent'){ x = -10.5; y = 0.9; }
+  else if (kind === 'tool'){ x = 0.2 + ((i % 3) - 1) * 2.6; y = 0.15 + (i % 2) * 0.4; }
+  else if (kind === 'answer'){ x = 10.5; y = 1.7; }
+  else { x = (i % 2 ? 5.4 : -5.4); y = 0.5; }
+  if (inView) y += 3.5;
+  return [x, y, z];
+}
+// 机位仍由 rail 逻辑管（anchor=-π/2 退到轨道后方 +z），只调俯角与退距让纵深铺开。
+function spaceFrameCamera(n){
+  if (typeof cam === 'undefined') return;
+  camAnchorYaw = camAnchorYawT = -Math.PI/2;
+  cam.yaw = cam.yawT = -Math.PI/2;
+  cam.pitch = cam.pitchT = -0.32;
+  cam.dist = cam.distT = 9 + Math.min(3, (n || 20) * 0.1);
+  if (typeof manualCamDirty !== 'undefined'){ try { manualCamDirty = true; } catch(e){} }
+}
 function loadReplayRuns(text, opts){
   opts = opts || {};
   const runs = replayParsePayload(text);
@@ -9479,9 +9521,34 @@ function loadReplayRuns(text, opts){
   roadGroup.add(_replayGroup);
   const kept = new Set(REPLAY.kept), real = new Set(REPLAY.realSeqs);
   const n = runs.length;
-  const pts = runs.map((_, i) => replayNodePos(i, n));
+  const pts = SPACE_MODE
+    ? runs.map((r, i) => spaceNodePos(i, n, r, kept, real))
+    : runs.map((_, i) => replayNodePos(i, n));
   // 细连线（示意轮次顺序，非真实轨迹）
-  if (pts.length > 1){
+  if (SPACE_MODE){
+    // 三条平行轨道：同类事件各自连成清晰的路径，跨轨只留极细的时间丝
+    for (let i = 1; i < pts.length; i++){
+      _replayGroup.add(glowTube([pts[i-1], pts[i]], 0.02, '#24445c', 0.28, 12));
+      if (runs[i].kind && runs[i].kind === runs[i-1].kind){
+        _replayGroup.add(glowTube([pts[i-1], pts[i]], 0.11,
+          runs[i].kind === 'intent' ? '#5ee0ff' : runs[i].kind === 'answer' ? '#7fe3d0' : '#34f5a0',
+          0.95, 16));
+      }
+    }
+    // 地面刻度线：给纵深一个静默参照，不靠文字也能读出距离
+    const zNear = pts[pts.length-1][2] + 2, zFar = pts[0][2] - 2;
+    _replayGroup.add(glowTube([[0, -0.5, zNear], [0, -0.5, zFar]], 0.04, '#2a4a63', 0.7, 20));
+    for (let i = 0; i < pts.length; i += 5){
+      const z = pts[i][2];
+      _replayGroup.add(glowTube([[-17, -0.5, z], [17, -0.5, z]], 0.035, '#2a4a63', 0.65, 8));
+    }
+    // 模型视野起点：横跨轨道的一条静态亮线（视野内节点整体抬高）
+    const firstInView = pts.findIndex((_, i) => kept.has(runs[i].seq));
+    if (firstInView >= 0){
+      const z = pts[firstInView][2] + 0.8;
+      _replayGroup.add(glowTube([[-17, 0.1, z], [17, 0.1, z]], 0.05, '#34f5a0', 0.6, 12));
+    }
+  } else if (pts.length > 1){
     for (let i = 1; i < pts.length; i++){
       const tube = glowTube([pts[i-1], pts[i]], 0.055, '#3a6a8a', 0.5, 20);
       _replayGroup.add(tube);
@@ -9494,7 +9561,9 @@ function loadReplayRuns(text, opts){
     // v0.9.59 真实流：意图球更大、工具球略小，视觉上分得清「你问的」和「我做的」
     const isStream = !!r.kind;
     const isIntent = r.kind === 'intent';
-    const orb = nodeOrb(color, isIntent ? 1.05 : (isStream ? 0.72 : 0.9));
+    const orb = nodeOrb(color, SPACE_MODE
+      ? (isIntent ? 0.55 : (isStream ? 0.38 : 0.48))
+      : (isIntent ? 1.05 : (isStream ? 0.72 : 0.9)));
     orb.position.set(p[0], p[1], p[2]);
     orb.userData.core.material.emissiveIntensity = 0.8;
     orb.userData.replaySeq = r.seq;
@@ -9513,13 +9582,27 @@ function loadReplayRuns(text, opts){
     const tag = isStream
       ? (r.kind === 'intent' ? `Q${r.seq}` : r.kind === 'tool' ? `T${r.seq}` : `A${r.seq}`)
       : (isReal ? (inView ? `✓${r.seq}` : `↓${r.seq}`) : `·${r.seq}`);
-    const sp = replaySeqSprite(tag, color);
-    sp.position.set(p[0], p[1] + 1.8, p[2]);
-    _replayGroup.add(sp);
-    if (REPLAY.selected === r.seq) orb.scale.setScalar(1.35);
+    if (!SPACE_MODE){
+      const sp = replaySeqSprite(tag, color);
+      sp.position.set(p[0], p[1] + 1.8, p[2]);
+      _replayGroup.add(sp);
+    }
+    if (REPLAY.selected === r.seq){
+      orb.scale.setScalar(SPACE_MODE ? 1.8 : 1.35);
+      if (SPACE_MODE){
+        // 当前节点：一圈静态水平光环，纯图形焦点（无文字、无动效）
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.5, 1.72, 32),
+          new THREE.MeshBasicMaterial({color:'#34f5a0', side:THREE.DoubleSide, transparent:true, opacity:0.55, depthWrite:false})
+        );
+        ring.rotation.x = -Math.PI/2;
+        ring.position.set(p[0], p[1] - 0.05, p[2]);
+        _replayGroup.add(ring);
+      }
+    }
   });
   // live 增量刷新：保持机位与已选节点，不重新取景、不刷屏 toast（避免对话推进时界面乱跳）。
-  if (!opts.keepCamera) replayFrameCamera();
+  if (!opts.keepCamera){ if (SPACE_MODE) spaceFrameCamera(n); else replayFrameCamera(); }
   if (opts.keepSelected != null) REPLAY.selected = opts.keepSelected;
   renderReplayPanel();
   document.getElementById('replayDrop')?.classList.remove('show');
@@ -10106,6 +10189,65 @@ function init(){
 }
 
 init();
+
+  /* ─────────────────────────────────────────────
+     v0.9.64 · 3D 空间视图（?space=1）：未选之路画成侧方灰色分叉，
+     与三轨/视野亮带一起构成纯图形路网；不显示任何文字牌。
+     ───────────────────────────────────────────── */
+  let _spaceBranchGroup = null;
+  function renderSpaceBranches(d){
+    if (!SPACE_MODE || !REPLAY.runs.length || !d) return;
+    if (_spaceBranchGroup){
+      _spaceBranchGroup.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+      });
+      if (_spaceBranchGroup.parent) _spaceBranchGroup.parent.remove(_spaceBranchGroup);
+      _spaceBranchGroup = null;
+    }
+    _spaceBranchGroup = new THREE.Group();
+    roadGroup.add(_spaceBranchGroup);
+    const runs = REPLAY.runs, n = runs.length;
+    const kept = new Set(REPLAY.kept), real = new Set(REPLAY.realSeqs);
+    const intentIdx = [];
+    runs.forEach((r,i) => { if (r.kind === 'intent') intentIdx.push(i); });
+    const decisions = Array.isArray(d.decisions) ? d.decisions : [];
+    // 决策按时间顺序对齐可见 intent 轮：取最近 N 个决策，最新的落在最近的节点上
+    const recentDecisions = decisions.slice(-intentIdx.length);
+    let count = 0;
+    for (let j = 0; j < recentDecisions.length; j++){
+      const dec = recentDecisions[j];
+      const idx = intentIdx[j];
+      if (idx == null) continue;
+      const p = spaceNodePos(idx, n, runs[idx], kept, real);
+      const not = (dec.options || []).filter(o => o.chosen === false);
+      const kMax = Math.min(3, not.length);
+      for (let k = 0; k < kMax; k++){
+        const tip = [p[0] - 2.2 - k*1.5, p[1] + 1.2 + k*0.85, p[2] - 1.2 - k*0.9];
+        _spaceBranchGroup.add(glowTube([p, tip], 0.035, '#7d93b8', 0.55, 10));
+        const bud = nodeOrb('#8fa3c8', 0.24);
+        bud.position.set(tip[0], tip[1], tip[2]);
+        _spaceBranchGroup.add(bud);
+        count++;
+      }
+    }
+    window.__cockpitSpace.branches = count;
+  }
+  function bootSpace(){
+    const q = new URLSearchParams(location.search);
+    const name = (q.get('stream') && q.get('stream') !== 'auto') ? q.get('stream') : 'auto';
+    const url = 'http://127.0.0.1:8770/api/thought-map/' + encodeURIComponent(name) + '?tail=6';
+    window.__cockpitSpace = { active:true, branches:0 };
+    const tick = () => {
+      fetch(url, {cache:'no-store'})
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(d => { if (d.ok !== false) renderSpaceBranches(d); })
+        .catch(() => {});
+    };
+    tick();
+    setInterval(tick, 1500);
+  }
+  if (SPACE_MODE) bootSpace();
 
   /* ─────────────────────────────────────────────
      v0.9.63 · 一屏「此刻」（?brief=1）
