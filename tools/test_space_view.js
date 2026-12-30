@@ -68,13 +68,13 @@ async function waitRuns(page, timeoutMs){
      st.method.branches + ' vs ' + map.stats.roadsNotTaken);
   ok('机位仍守轨道不变量', Math.abs(st.anchor + Math.PI/2) < 1e-6, String(st.anchor));
 
-  // 4) v0.9.74 · 3D 只留主干路牌：阶段名 + 视野起点 + 此刻；其余语义归 2D 纲领
-  const need = map.stages.map(s => s.name).concat(
-    ['视野起点 · 第 ' + map.stats.inViewFrom + ' 轮', '此刻']);
-  ok('3D 阶段与锚点齐备', need.every(x => st.labels.includes(x)), JSON.stringify(st.labels));
-  const nowTool = (map.activeTools || []).slice(-1)[0] || '显影';
+  // 4) v0.9.75 · 3D 路牌只留阶段名；视野起点/此刻/工具/盲点/未选之路全部归 2D 侧栏
+  const need = map.stages.map(s => s.name);
+  ok('3D 主干路牌与阶段逐项同源', need.every(x => st.labels.includes(x))
+     && st.labels.length === need.length,
+     JSON.stringify(st.labels));
   const spotLabels = new Set((map.blindSpots || []).map(b => b.label));
-  ok('3D 路牌已降噪（无工具/盲点/未选之路标签）',
+  ok('3D 路牌已降噪（无锚点/工具/盲点/未选之路标签）',
      st.labels.every(l => need.includes(l)) && !st.labels.some(l => spotLabels.has(l) || l === '未选之路'),
      JSON.stringify(st.labels));
 
@@ -177,15 +177,20 @@ async function waitRuns(page, timeoutMs){
   }));
   ok('点阶段站台展开真实证据卡', d1.show && d1.title === stagePt.label
      && /真实第/.test(d1.body) && d1.selected === stagePt.label, JSON.stringify(d1).slice(0, 220));
-  ok('详情卡无按钮阵列与快捷键提示', await p.evaluate(() =>
-    document.querySelectorAll('#mmDetail button').length === 1
+  ok('详情卡零按钮与快捷键提示', await p.evaluate(() =>
+    document.querySelectorAll('#mmDetail button').length === 0
     && !document.querySelector('#mmDetail .mm-df')));
+  ok('方法模式全程零可见按钮', await p.evaluate(() =>
+    [...document.querySelectorAll('button')].filter(e => {
+      const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+    }).length === 0));
   ok('引导点过一次即隐去', await p.evaluate(() =>
     document.getElementById('mmHint').classList.contains('seen')));
 
-  await p.click('#mmClose');
+  await p.mouse.click(700, 120);   // 点空白收起
   await p.waitForTimeout(200);
-  ok('点 × 收起详情卡', !(await p.evaluate(() => document.getElementById('mmDetail').classList.contains('show'))));
+  ok('点空白收起详情卡', !(await p.evaluate(() => document.getElementById('mmDetail').classList.contains('show'))));
 
   await p.mouse.click(stagePt.x, stagePt.y);
   await p.waitForTimeout(200);

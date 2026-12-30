@@ -502,10 +502,11 @@
   #tmPanel .mp-note{color:var(--muted);font-size:10px;line-height:1.6;
     padding:0 14px 10px;border-top:1px solid var(--border);margin-top:4px;padding-top:8px;}
   #tmPanel .mp-empty{color:var(--muted);font-size:11px;padding:16px 4px;text-align:center;}
-  /* v0.9.69 · 操作极简：方法地图模式只留「点节点看证据」，旧视图胶囊与按钮阵列退出 */
+  /* v0.9.69/75 · 操作极简：方法地图模式零按钮，旧视图胶囊与折叠头全部退出 */
   body.method-mode #progressHud, body.method-mode #cameraHud, body.method-mode #emptyState,
   body.method-mode #inputBar, body.method-mode #legend, body.method-mode #nowBar,
   body.method-mode #cardContainer, body.method-mode #explainCard, body.method-mode #toast,
+  body.method-mode #proofBar, body.method-mode #tmPanel .mp-head button,
   body.method-mode #headbar #histBtn, body.method-mode #headbar #timelineBtn,
   body.method-mode #headbar #decisionBtn, body.method-mode #headbar #modelBtn,
   body.method-mode #headbar #dock3dBtn, body.method-mode #headbar #replayDropBtn,
@@ -1525,11 +1526,10 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   <div class="mp-note" id="tmNote"></div>
 </div>
 
-<!-- v0.9.68/69/74 · 方法地图交互详情卡：点一下展开、再点一下或点 × 收起，无快捷键与按钮阵列 -->
+<!-- v0.9.68/69/74/75 · 方法地图交互详情卡：点一下展开、再点同一节点或点空白收起，全程零按钮 -->
 <div id="mmHint">点阶段看证据 · 拖动转视角</div>
 <div id="mmDetail" role="dialog" aria-label="方法地图证据">
-  <div class="mm-dh"><b id="mmTitle">—</b><span class="mm-tag" id="mmTag">只读证据</span>
-    <button id="mmClose" title="收起">×</button></div>
+  <div class="mm-dh"><b id="mmTitle">—</b><span class="mm-tag" id="mmTag">只读证据</span></div>
   <div class="mm-db" id="mmBody"></div>
 </div>
 
@@ -10561,7 +10561,6 @@ init();
     roadGroup.add(_methodGroup);
     const G = _methodGroup, stages = d.stages, m = stages.length;
     const active = d.activeStage || m;
-    const inViewFrom = (d.stats && d.stats.inViewFrom) || 1;
     // 默认主视图左侧有思考地图侧栏，整幅地图平移到右侧可见区（只平移几何，不歪相机）
     const shiftX = SPACE_MODE ? 0 : 8.0;
     const posOf = (i) => {
@@ -10574,26 +10573,19 @@ init();
       labels.push(text);
       return spaceAddLabel(G, text, col, p, {worldHeight: h || 1.05});
     };
-    // 地面基准 + 阶段刻度：给「左=过去 / 右=此刻」静默参照
-    G.add(glowTube([[-17 + shiftX, -0.6, -16], [17 + shiftX, -0.6, -12]], 0.035, '#2a4a63', 0.65, 20));
-    for (let i = 0; i < m; i++){
-      const p = pts[i];
-      G.add(glowTube([[p[0], -0.6, p[2] - 2], [p[0], -0.6, p[2] + 2]], 0.03, '#2a4a63', 0.55, 8));
-    }
+    // v0.9.75 · 3D 主干再精简：只留「阶段主轨 + 阶段站台/阶段名 + 视野起点绿线 + 当前绿环」。
+    // 地面基准/刻度、视野起点与此刻路牌全部去掉（轮次与当前阶段已在 2D 侧栏显示）。
     // 阶段主路径：走过的连续亮轨，视野外更暗，逐级抬升
     for (let i = 1; i < m; i++){
       const visible = stages[i].inView !== false;
       G.add(glowTube([pts[i-1], pts[i]], 0.14, visible ? '#5ee0ff' : '#33617e', visible ? 0.95 : 0.42, 16));
     }
-    // 视野起点：最左一个视野内阶段站台处的竖绿线（inView 与后端同义，支持跨边界阶段）
+    // 视野起点：最左一个视野内阶段站台处的竖绿线（不挂文字，轮次在 2D 侧栏）
     const firstVisible = stages.findIndex(s => s.inView !== false);
     if (firstVisible > 0){
       const p = pts[firstVisible];
       G.add(glowTube([[p[0], -0.6, p[2]], [p[0], p[1] + 5.6, p[2]]], 0.045, '#34f5a0', 0.55, 12));
-      addLbl('视野起点 · 第 ' + inViewFrom + ' 轮', '#34f5a0', [p[0] - 1.8, p[1] + 5.8, p[2]], 0.95);
     }
-    // v0.9.74 · 3D 只留主干路径：阶段站台 + 阶段名 + 此刻环 + 视野起点。
-    // 工具谱系 / 未选之路 / 易忽略环节全部归入 2D「思维纲领」区，避免 6 类语义在透视里重叠。
     stages.forEach((s, i) => {
       const stageStart = G.children.length;
       const p = pts[i];
@@ -10619,10 +10611,6 @@ init();
       for (let j = stageStart; j < G.children.length; j++)
         G.children[j].traverse(x => { x.userData.methodStage = i; });
     });
-    // 此刻：标在当前阶段上方，不叠工具名（当前工具在 2D 纲领里高亮）
-    const activeIdx = Math.max(0, active - 1);
-    const ap = pts[activeIdx];
-    addLbl('此刻', '#34f5a0', [ap[0], ap[1] + 2.4, ap[2]], 1.0).userData.methodStage = activeIdx;
     renderMethodOutline(d);
     const branches = (d.stats && d.stats.roadsNotTaken) || 0;
     _methodData = d;
@@ -10638,8 +10626,8 @@ init();
     if (window.__cockpitSpace) window.__cockpitSpace.branches = branches;
     spaceFrameCamera();
   }
-  /* ── v0.9.68/69/70 · 方法地图交互：hover 点亮、点一下聚焦阶段并展开真实证据，
-     再点/点 ×/点空白收起；拖拽自由观察、双击空白回全景。零快捷键与按钮阵列；
+  /* ── v0.9.68/69/70/75 · 方法地图交互：hover 点亮、点一下聚焦阶段并展开真实证据，
+     再点同一节点/点空白收起；拖拽自由观察、双击空白回全景。零快捷键、零按钮；
      只读投影：不改会话、不写账本、不伪造执行。 */
   let _methodHover = null, _methodHoverObj = null, _methodHoverRing = null;
   function _methodRingMesh(pos, inner, outer, color, opacity){
@@ -10795,7 +10783,6 @@ init();
     applyMethodEmphasis();
     if (window.__cockpitMethod) window.__cockpitMethod.selected = pick.label;
   }
-  document.getElementById('mmClose')?.addEventListener('click', clearMethodSel);
   function bootSpace(){
     SPACE_FREE_CAM = true;
     const q = new URLSearchParams(location.search);

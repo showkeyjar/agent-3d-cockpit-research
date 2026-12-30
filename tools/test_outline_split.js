@@ -1,5 +1,6 @@
-// v0.9.74 · 载体分工回归：2D 思维纲领承载阶段×工具/未选之路/易忽略环节，
-// 3D 只留干净主干（阶段站台/此刻/视野起点）；双向联动、同源可点、拖拽不回归。
+// v0.9.74/75 · 载体分工回归：2D 思维纲领承载阶段×工具/未选之路/易忽略环节，
+// 3D 只留干净主干（阶段站台 + 阶段名 + 视野起点绿线 + 当前绿环），全程零按钮；
+// 双向联动、同源可点、拖拽不回归。
 const { chromium } = require('C:/Users/smith/WorkBuddy/2026-11-03-19-18-08/agent-3d-cockpit/node_modules/playwright-core');
 const { resolveChromePath } = require('D:/code/ai/agent-3d-cockpit-research/prototype/chrome_helper.js');
 
@@ -57,17 +58,19 @@ const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
   }));
   const stageNames = new Set(api.stages.map(s => s.name));
   const spotLabels = new Set((api.blindSpots || []).map(b => b.label));
-  const anchors = new Set(['此刻', '视野起点 · 第 ' + api.stats.inViewFrom + ' 轮']);
-  const extra = threeD.labels.filter(l => !anchors.has(l)
-    && (!stageNames.has(l) || spotLabels.has(l) || l === '未选之路' || l.startsWith('此刻 · ')));
+  const extra = threeD.labels.filter(l => !stageNames.has(l) || spotLabels.has(l));
   ok('3D 可点图元只剩阶段站台', threeD.m.pickables === api.stages.length
      && threeD.pts.length === threeD.m.pickables
      && threeD.pts.every(x => x.type === 'stage'),
      JSON.stringify({ pickables: threeD.m.pickables, types: [...new Set(threeD.pts.map(x => x.type))] }));
-  ok('3D 路牌只有阶段名 + 视野起点 + 此刻', extra.length === 0
-     && threeD.labels.includes('此刻')
-     && threeD.labels.includes('视野起点 · 第 ' + api.stats.inViewFrom + ' 轮'),
+  ok('3D 路牌只有阶段名（无视野起点/此刻等锚点文字）', extra.length === 0
+     && threeD.labels.length === api.stages.length,
      JSON.stringify({ extra, labels: threeD.labels }));
+  ok('方法模式零可见按钮', await p.evaluate(() =>
+    [...document.querySelectorAll('button')].filter(e => {
+      const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+    }).length === 0));
   ok('3D 站台全部落在侧栏右侧可见可点区', threeD.pts.every(x =>
      x.x > 456 && x.x < 1430 && x.y > 60 && x.y < 840),
      JSON.stringify(threeD.pts.map(x => [x.label, Math.round(x.x), Math.round(x.y)])));
@@ -88,7 +91,7 @@ const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
      && bd.body.includes(esc(b0.hint)) && bd.body.includes(esc(b0.evidence))
      && bd.v.orbs.some(o => o.stage === Math.max(0, Math.min(api.stages.length-1, b0.stageIndex-1)) && o.scale > 1.1),
      JSON.stringify({ title: bd.title, body: bd.body.slice(0, 160) }));
-  await p.click('#mmClose');
+  await p.mouse.click(700, 120);   // 点空白收起（零关闭按钮）
 
   // 4) 点 2D 工具 chip → 证据轮次 / 主辅信号 / 出现阶段
   const si = api.stages.findIndex(s => (s.tools || []).some(t =>
@@ -108,7 +111,7 @@ const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
   ok('2D 工具 chip 展开证据轮次与真实来源', td.show && td.title === tool.name
      && /证据轮次/.test(td.body) && /证据来源/.test(td.body),
      JSON.stringify(td).slice(0, 220));
-  await p.click('#mmClose');
+  await p.mouse.click(700, 120);   // 点空白收起（零关闭按钮）
 
   // 5) 点 2D「未选 ×N」→ 该阶段全部放弃的路 + 当时问题 + 最终选择
   await p.locator('#mmOutline .mo-chip.not').first().click();
@@ -124,7 +127,7 @@ const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
      && nCount > 0 && shown === nCount
      && /当时的问题/.test(nd.body) && /最终选了/.test(nd.body),
      JSON.stringify({ title: nd.title, shown, nCount, body: nd.body.slice(0, 160) }));
-  await p.click('#mmClose');
+  await p.mouse.click(700, 120);   // 点空白收起（零关闭按钮）
 
   // 6) 点 2D 阶段行 + 点 3D 阶段站台：双向都展开同源证据
   await p.locator('#mmOutline .mo-stage').first().click();
@@ -137,7 +140,7 @@ const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
   ok('2D 阶段行展开真实轮次与工具证据', sd.show && sd.title === api.stages[0].name
      && /真实第/.test(sd.body) && /实际用到的思维工具/.test(sd.body),
      JSON.stringify(sd).slice(0, 220));
-  await p.click('#mmClose');
+  await p.mouse.click(700, 120);   // 点空白收起（零关闭按钮）
 
   const pt = threeD.pts[0];
   await p.mouse.click(pt.x, pt.y);

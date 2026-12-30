@@ -59,12 +59,13 @@ const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
   ok('盲点全部落在 2D 纲领区可见可点',
      bp.length > 0 && bp.every(x => x.w > 0 && x.h > 0 && x.x >= 0 && x.x + x.w <= init.tmRight + 2),
      JSON.stringify(bp.map(x => [x.text, Math.round(x.x), Math.round(x.y)])));
-  ok('一行极简引导，零新按钮阵列',
+  ok('一行极简引导，详情卡零按钮',
      init.hintVisible && /点阶段看证据/.test(init.hint) && /拖动转视角/.test(init.hint)
-     && init.detailBtns === 1, init.hint);
-  ok('视野起点标注真实轮次',
-     init.m.labels.some(l => l === '视野起点 · 第 ' + api.stats.inViewFrom + ' 轮'),
-     JSON.stringify(init.m.labels.slice(0, 6)));
+     && init.detailBtns === 0, init.hint);
+  ok('3D 路牌只有阶段名（视野轮次在 2D 侧栏）',
+     init.m.labels.length === api.stages.length
+     && api.stages.every(s => init.m.labels.includes(s.name)),
+     JSON.stringify(init.m.labels));
 
   // 每条提醒点击展开真实证据，且琥珀高亮、联动 chip 所属 3D 阶段（自洽，不依赖外部两次快照）
   for (let i = 0; i < bp.length; i++) {
@@ -89,7 +90,7 @@ const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
        && d.focusStage === stageIdx
        && d.v.orbs.some(o => o.stage === stageIdx && o.scale > 1.1),
        JSON.stringify({ title: d.title, focus: d.focusStage, stageIdx, body: d.body.slice(0, 140) }));
-    await p.click('#mmClose');
+    await p.mouse.click(700, 120);   // 点空白收起（零关闭按钮）
     await p.waitForTimeout(100);
   }
 
