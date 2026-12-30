@@ -68,15 +68,22 @@ async function waitRuns(page, timeoutMs){
      st.method.branches + ' vs ' + map.stats.roadsNotTaken);
   ok('机位仍守轨道不变量', Math.abs(st.anchor + Math.PI/2) < 1e-6, String(st.anchor));
 
-  // 4) v0.9.75 · 3D 路牌只留阶段名；视野起点/此刻/工具/盲点/未选之路全部归 2D 侧栏
-  const need = map.stages.map(s => s.name);
-  ok('3D 主干路牌与阶段逐项同源', need.every(x => st.labels.includes(x))
+  // 4) v0.9.76 · 3D 路牌 = 阶段名 + 视野起点/此刻两块方向锚点；层次靠台阶/立柱/箭头
+  const need = map.stages.map(s => s.name).concat(['视野起点', '此刻']);
+  ok('3D 主干路牌与阶段/方向锚点同源', need.every(x => st.labels.includes(x))
      && st.labels.length === need.length,
      JSON.stringify(st.labels));
   const spotLabels = new Set((map.blindSpots || []).map(b => b.label));
-  ok('3D 路牌已降噪（无锚点/工具/盲点/未选之路标签）',
+  ok('3D 路牌已降噪（无工具/盲点/未选之路标签）',
      st.labels.every(l => need.includes(l)) && !st.labels.some(l => spotLabels.has(l) || l === '未选之路'),
      JSON.stringify(st.labels));
+  const gateWant = map.stages.findIndex(s => s.inView !== false) > 0 ? 1 : 0;
+  ok('3D 层次与方向结构齐备（台阶/立柱/箭头/视野门槛）',
+     st.method.structure && st.method.structure.steps === map.stages.length - 1
+     && st.method.structure.arrows === map.stages.length - 1
+     && st.method.structure.posts === map.stages.length
+     && st.method.structure.gates === gateWant,
+     JSON.stringify(st.method.structure));
 
   // 5) 持续跟随心跳：轮询计数递增，无变化时不重绘
   const t0 = st.method.ticks || 0, u0 = st.method.updates || 0;

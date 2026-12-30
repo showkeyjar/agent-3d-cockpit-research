@@ -10561,11 +10561,12 @@ init();
     roadGroup.add(_methodGroup);
     const G = _methodGroup, stages = d.stages, m = stages.length;
     const active = d.activeStage || m;
+    const GY = -0.6;   // 地面参照高度：立柱把「阶段抬升」投影到地面，形成层次纵深
     // 默认主视图左侧有思考地图侧栏，整幅地图平移到右侧可见区（只平移几何，不歪相机）
     const shiftX = SPACE_MODE ? 0 : 8.0;
     const posOf = (i) => {
       const t = m > 1 ? i / (m - 1) : 1;
-      return [-15 + shiftX + t * 30, 1.2 + t * 5.2, -16 + t * 4];
+      return [-15 + shiftX + t * 30, 0.8 + i * 0.76, -16 + t * 4];
     };
     const pts = stages.map((_, i) => posOf(i));
     const labels = [];
@@ -10573,25 +10574,76 @@ init();
       labels.push(text);
       return spaceAddLabel(G, text, col, p, {worldHeight: h || 1.05});
     };
-    // v0.9.75 · 3D 主干再精简：只留「阶段主轨 + 阶段站台/阶段名 + 视野起点绿线 + 当前绿环」。
-    // 地面基准/刻度、视野起点与此刻路牌全部去掉（轮次与当前阶段已在 2D 侧栏显示）。
-    // 阶段主路径：走过的连续亮轨，视野外更暗，逐级抬升
+    const flatRing = (r0, r1, col, op, pos, stage) => {
+      const mesh = new THREE.Mesh(
+        new THREE.RingGeometry(r0, r1, 28),
+        new THREE.MeshBasicMaterial({color:col, side:THREE.DoubleSide, transparent:true, opacity:op, depthWrite:false})
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(pos[0], pos[1], pos[2]);
+      mesh.userData.methodStage = stage;
+      G.add(mesh);
+      return mesh;
+    };
+    const dirArrow = (col, op, pos, stage) => {
+      const mesh = new THREE.Mesh(
+        new THREE.ConeGeometry(0.24, 0.68, 4),
+        new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:op, depthWrite:false})
+      );
+      mesh.rotation.z = -Math.PI / 2;   // 默认朝 +Y，转到 +X = 过去 → 此刻
+      mesh.position.set(pos[0], pos[1], pos[2]);
+      mesh.userData.methodStage = stage;
+      G.add(mesh);
+      return mesh;
+    };
+    // v0.9.76 · 补回层次与方向（不加按钮、不堆 6 类语义）：
+    // 台阶式主轨（先水平、再抬升）+ 方向箭头 + 站台立柱与地面投影；
+    // 视野外暗细、视野内亮粗、此刻绿粗；视野起点做「门槛」，两块短路牌定向。
+    G.add(glowTube([[-16 + shiftX, GY, -16], [17 + shiftX, GY, -12]], 0.03, '#2a4a63', 0.5, 20));
+    let steps = 0, arrows = 0, posts = 0, gates = 0;
     for (let i = 1; i < m; i++){
+      const a = pts[i - 1], b = pts[i];
       const visible = stages[i].inView !== false;
-      G.add(glowTube([pts[i-1], pts[i]], 0.14, visible ? '#5ee0ff' : '#33617e', visible ? 0.95 : 0.42, 16));
+      const isNow = stages[i].index === active;
+      const col = isNow ? '#34f5a0' : (visible ? '#5ee0ff' : '#33617e');
+      const rad = isNow ? 0.18 : (visible ? 0.14 : 0.09);
+      const op  = visible ? 0.95 : 0.42;
+      const horiz = glowTube([a, [b[0], a[1], b[2]]], rad, col, op, 12);
+      const rise  = glowTube([[b[0], a[1], b[2]], b], rad, col, op, 8);
+      horiz.userData.methodStage = rise.userData.methodStage = i;
+      G.add(horiz, rise);
+      steps++;
+      dirArrow(col, visible ? 0.9 : 0.4,
+               [(a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2], i);
+      arrows++;
     }
-    // 视野起点：最左一个视野内阶段站台处的竖绿线（不挂文字，轮次在 2D 侧栏）
+    // 视野起点「门槛」：竖绿线 + 地面横杠 + 顶部横杠，两侧轨明暗/粗细在此切换
     const firstVisible = stages.findIndex(s => s.inView !== false);
     if (firstVisible > 0){
+      gates++;
       const p = pts[firstVisible];
-      G.add(glowTube([[p[0], -0.6, p[2]], [p[0], p[1] + 5.6, p[2]]], 0.045, '#34f5a0', 0.55, 12));
+      const gate = [
+        glowTube([[p[0], GY, p[2]], [p[0], p[1] + 3.6, p[2]]], 0.05, '#34f5a0', 0.65, 12),
+        glowTube([[p[0] - 0.9, GY, p[2]], [p[0] + 0.9, GY, p[2]]], 0.045, '#34f5a0', 0.6, 8),
+        glowTube([[p[0] - 0.5, p[1] + 3.6, p[2]], [p[0] + 0.5, p[1] + 3.6, p[2]]], 0.045, '#34f5a0', 0.6, 8),
+      ];
+      gate.forEach(g => { g.userData.methodStage = firstVisible; G.add(g); });
+      addLbl('视野起点', '#34f5a0', [p[0], p[1] + 4.35, p[2]], 0.95)
+        .userData.methodStage = firstVisible;
     }
     stages.forEach((s, i) => {
       const stageStart = G.children.length;
       const p = pts[i];
       const visible = s.inView !== false;
       const isActive = s.index === active;
-      const orb = nodeOrb(isActive ? '#34f5a0' : (visible ? '#5ee0ff' : '#4c7796'), isActive ? 0.9 : 0.62);
+      const col = isActive ? '#34f5a0' : (visible ? '#5ee0ff' : '#4c7796');
+      // 立柱 + 地面投影盘：高度差一眼可读，视野外更矮更暗
+      const post = glowTube([[p[0], GY, p[2]], [p[0], p[1] - 0.4, p[2]]],
+                            0.035, col, visible ? 0.55 : 0.26, 8);
+      G.add(post);
+      posts++;
+      flatRing(0.38, 0.58, col, visible ? 0.6 : 0.28, [p[0], GY + 0.02, p[2]], i);
+      const orb = nodeOrb(col, isActive ? 0.95 : (visible ? 0.62 : 0.46));
       orb.position.set(p[0], p[1], p[2]);
       orb.userData.core.material.emissiveIntensity = 0.8;
       orb.userData.methodPick = { type:'stage', stageIndex: i, label: s.name };
@@ -10599,12 +10651,11 @@ init();
       G.add(orb);
       journeyOrbs.push(orb);
       if (isActive){
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(1.15, 1.34, 32),
-          new THREE.MeshBasicMaterial({color:'#34f5a0', side:THREE.DoubleSide, transparent:true, opacity:0.72, depthWrite:false})
-        );
-        ring.position.set(p[0], p[1], p[2]);
-        G.add(ring);
+        flatRing(1.02, 1.28, '#34f5a0', 0.72, [p[0], p[1] - 0.5, p[2]], i);
+        const beacon = glowTube([[p[0], GY, p[2]], [p[0], p[1] + 2.9, p[2]]],
+                                0.06, '#34f5a0', 0.8, 12);
+        G.add(beacon);
+        addLbl('此刻', '#34f5a0', [p[0], p[1] + 2.6, p[2]], 1.0).userData.methodStage = i;
       }
       addLbl(s.name, isActive ? '#34f5a0' : (visible ? '#5ee0ff' : '#7fa0bd'),
              [p[0], p[1] - 1.75, p[2] + 0.6], isActive ? 1.15 : 1.0);
@@ -10621,6 +10672,7 @@ init();
       toolNames: (d.toolSpectrum || []).map(t => t.name),
       blindSpots: (d.blindSpots || []).map(b => ({ id: b.id, label: b.label, title: b.title })),
       pickables: journeyOrbs.filter(o => o.userData.methodPick).length,
+      structure: { steps, arrows, posts, gates },
       selected: null,
     };
     if (window.__cockpitSpace) window.__cockpitSpace.branches = branches;

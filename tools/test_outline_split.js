@@ -58,14 +58,24 @@ const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
   }));
   const stageNames = new Set(api.stages.map(s => s.name));
   const spotLabels = new Set((api.blindSpots || []).map(b => b.label));
-  const extra = threeD.labels.filter(l => !stageNames.has(l) || spotLabels.has(l));
+  const anchors = new Set(['视野起点', '此刻']);
+  const extra = threeD.labels.filter(l => !anchors.has(l)
+    && (!stageNames.has(l) || spotLabels.has(l)));
   ok('3D 可点图元只剩阶段站台', threeD.m.pickables === api.stages.length
      && threeD.pts.length === threeD.m.pickables
      && threeD.pts.every(x => x.type === 'stage'),
      JSON.stringify({ pickables: threeD.m.pickables, types: [...new Set(threeD.pts.map(x => x.type))] }));
-  ok('3D 路牌只有阶段名（无视野起点/此刻等锚点文字）', extra.length === 0
-     && threeD.labels.length === api.stages.length,
+  ok('3D 路牌只有阶段名 + 两块方向锚点', extra.length === 0
+     && threeD.labels.length === api.stages.length + 2
+     && [...anchors].every(a => threeD.labels.includes(a)),
      JSON.stringify({ extra, labels: threeD.labels }));
+  const gateWant = api.stages.findIndex(s => s.inView !== false) > 0 ? 1 : 0;
+  ok('3D 台阶/立柱/方向箭头/视野门槛齐备', threeD.m.structure
+     && threeD.m.structure.steps === api.stages.length - 1
+     && threeD.m.structure.arrows === api.stages.length - 1
+     && threeD.m.structure.posts === api.stages.length
+     && threeD.m.structure.gates === gateWant,
+     JSON.stringify(threeD.m.structure));
   ok('方法模式零可见按钮', await p.evaluate(() =>
     [...document.querySelectorAll('button')].filter(e => {
       const r = e.getBoundingClientRect(), s = getComputedStyle(e);

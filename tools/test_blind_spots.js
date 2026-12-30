@@ -62,9 +62,10 @@ const esc = s => String(s || '').replace(/[&<>"']/g, c => ({
   ok('一行极简引导，详情卡零按钮',
      init.hintVisible && /点阶段看证据/.test(init.hint) && /拖动转视角/.test(init.hint)
      && init.detailBtns === 0, init.hint);
-  ok('3D 路牌只有阶段名（视野轮次在 2D 侧栏）',
-     init.m.labels.length === api.stages.length
-     && api.stages.every(s => init.m.labels.includes(s.name)),
+  ok('3D 路牌只有阶段名 + 视野起点/此刻（轮次在 2D 侧栏）',
+     init.m.labels.length === api.stages.length + 2
+     && api.stages.every(s => init.m.labels.includes(s.name))
+     && init.m.labels.includes('视野起点') && init.m.labels.includes('此刻'),
      JSON.stringify(init.m.labels));
 
   // 每条提醒点击展开真实证据，且琥珀高亮、联动 chip 所属 3D 阶段（自洽，不依赖外部两次快照）
