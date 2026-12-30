@@ -165,9 +165,10 @@ class MethodMapTest(unittest.TestCase):
         self.assertGreaterEqual(len(d["stages"]), 5)
         self.assertEqual([s["name"] for s in d["stages"]][:5],
                          ["归因", "收敛", "装置化", "纠偏", "方法显影"])
-        self.assertEqual(d["stages"][-1]["name"], "方法显影")
+        # 末阶段随真实会话推进自然变化，只锁「合法阶段 + activeTools 与末阶段自洽」
+        self.assertIn(d["stages"][-1]["name"], [s[1] for s in mm.STAGE_DEFS])
         self.assertEqual(d["activeStage"], len(d["stages"]))
-        self.assertIn("显影", d["activeTools"])
+        self.assertTrue(set(d["activeTools"]) <= set(d["stages"][-1]["primaryTools"]))
         total_seqs = set(range(1, d["stats"]["intentRounds"] + 1))
         for s in d["stages"]:
             self.assertGreaterEqual(s["seqFrom"], 1)

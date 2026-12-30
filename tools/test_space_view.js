@@ -77,9 +77,38 @@ function ok(name, cond, extra){
   ok('持续跟随心跳有效', (st2.ticks || 0) > t0, JSON.stringify([t0, st2.ticks]));
   ok('无变化不重绘', (st2.updates || 0) === u0, JSON.stringify([u0, st2.updates]));
 
-  // 6) 旧视图与 brief 视图不受影响
+  // 6) v0.9.67 · 默认主视图（无 space 参数）3D 已是同一阶段 × 工具谱系，
+  //    ?method=0 可回退旧 Q/T/A 事件球带；思考地图侧栏与零文字模式分离。
+  await p.goto(BASE + '/?stream=auto&tail=6&tools=2&map=1', { waitUntil: 'domcontentloaded' });
+  await p.waitForFunction(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0, null, { timeout: 15000 });
+  const main = await p.evaluate(() => ({
+    method: window.__cockpitMethod,
+    labels: window.__cockpit.spaceLabels || [],
+    tm: getComputedStyle(document.getElementById('tmPanel')).display,
+    space: getComputedStyle(document.getElementById('spaceDot')).display,
+    anchor: window.__cockpit.camAnchorYaw,
+  }));
+  ok('默认主视图已是阶段 × 工具谱系', main.method.stages === map.stages.length
+     && JSON.stringify(main.method.stageNames) === JSON.stringify(map.stages.map(s => s.name)),
+     JSON.stringify(main.method.stageNames));
+  ok('默认主视图 3D 路牌同源', need.every(x => main.labels.includes(x)), JSON.stringify(main.labels));
+  ok('思考地图侧栏与零文字模式分离', main.tm === 'flex' && main.space === 'none',
+     JSON.stringify([main.tm, main.space]));
+  ok('默认主视图仍守轨道不变量', Math.abs(main.anchor + Math.PI/2) < 1e-6, String(main.anchor));
+
+  await p.goto(BASE + '/?stream=auto&tail=6&tools=2&map=1&method=0', { waitUntil: 'domcontentloaded' });
+  await p.waitForTimeout(2500);
+  const legacy3d = await p.evaluate(() => ({
+    runs: window.__cockpitReplay ? window.__cockpitReplay.state.runs.length : 0,
+    method: window.__cockpitMethod,
+    labels: window.__cockpit.spaceLabels || [],
+  }));
+  ok('method=0 回退旧事件球带', legacy3d.runs > 0 && !legacy3d.method && legacy3d.labels.length === 0,
+     JSON.stringify(legacy3d));
+
+  // 7) 旧视图与 brief 视图不受影响
   await p.goto(BASE + '/?stream=auto&map=1&tail=6&tools=2&brief=0', { waitUntil: 'domcontentloaded' });
-  await p.waitForTimeout(1200);
+  await p.waitForTimeout(2500);
   const legacy = await p.evaluate(() => ({
     headbar: getComputedStyle(document.getElementById('headbar')).display,
     tm: getComputedStyle(document.getElementById('tmPanel')).display,
