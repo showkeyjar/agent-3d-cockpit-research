@@ -2464,6 +2464,11 @@ canvas.addEventListener('pointermove', e => {
   canvas.style.cursor = (id !== null || mirrorHit || scHit || msHit) ? 'pointer' : 'grab';
   const hi = id === null ? activeBranch : id;
   if (hi !== hoveredBranch) highlightBranch3D(hi);
+  // v0.9.70 · 方法地图 hover：3D 节点放大加环 + 同阶段点亮，鼠标划过即有反馈
+  if (typeof pickMethodOrb === 'function'){
+    const mh = pickMethodOrb(e);
+    if (typeof methodHover === 'function') methodHover(mh ? mh.pick : null, mh ? mh.orb : null);
+  }
 });
 
 function endDrag(e){
@@ -3062,6 +3067,10 @@ canvas.addEventListener('dblclick', e => {
   clearTimeout(_clickTimer);   // v0.9.50：双击出发时取消单击的延时 focusBranch——
   // 否则出发瞬间视线还被带向旧注视点，牌在点击窗口内漂移，第二击落空（实测第二轮双击不出发）。
   if (dragMoved) return;
+  if (typeof METHOD_3D !== 'undefined' && METHOD_3D && typeof pickMethodOrb === 'function'){
+    const mh = pickMethodOrb(e);
+    if (!mh && typeof resetMethodView === 'function'){ resetMethodView(); return; }
+  }
   launchBranch(pickBranch(e));
 });
 
@@ -4272,6 +4281,8 @@ function updateCameraFade(){
   // 起点球在延长线机位下贴脸成巨大光柱，实测截图）。
   const orbs = [...branchNodeMeshes, ...journeyOrbs];
   for (const o of orbs){
+    // v0.9.70 · 方法地图图元的亮度由 applyMethodEmphasis 全权控制，不套近场淡出
+    if (o.userData && o.userData.methodPick) continue;
     const dx = o.position.x - cp.x, dz = o.position.z - cp.z;
     const dist = Math.hypot(dx, o.position.y - cp.y, dz);
     let f = Math.max(0, Math.min(1, (dist - 7.0) / 3.0)) * 0.4;
@@ -9593,13 +9604,18 @@ function spaceNodePos(i, n, r, kept, real){
   return [x, y, z];
 }
 // 机位仍由 rail 逻辑管（anchor=-π/2 退到轨道后方 +z），只调视线焦点与退距让路网铺开。
-function spaceFrameCamera(n, pts){
+function spaceFrameCamera(n, pts, force){
   if (typeof cam === 'undefined') return;
   camAnchorYaw = camAnchorYawT = -Math.PI/2;
-  cam.yaw = cam.yawT = -Math.PI/2;
-  cam.pitch = cam.pitchT = -0.24;
-  cam.dist = cam.distT = 11.5;
-  if (_spaceFocus) _spaceFocus.set(0, 4.2, -14);
+  // v0.9.70 · 尊重用户手动拖拽/滚轮的视角，后续 1.5s 轮询重绘不再弹回；
+  // 双击空白回全景时 force=true 恢复默认取景，轨道相机不变量始终不变。
+  const keepManual = !force && typeof manualCamDirty !== 'undefined' && manualCamDirty;
+  if (!keepManual){
+    cam.yaw = cam.yawT = -Math.PI/2;
+    cam.pitch = cam.pitchT = -0.24;
+    cam.dist = cam.distT = 11.5;
+    if (_spaceFocus) _spaceFocus.set(0, 4.2, -14);
+  }
   // 隐藏演示载具/概念风景/「现在」标记等与空间视图无关的物件（含子对象，避免双焦点）
   for (const obj of [agent, nowMarker, sceneryGroup, trailPts]){
     if (obj) obj.traverse(x => { x.visible = false; });
@@ -10352,6 +10368,8 @@ init();
   let _methodData = null, _methodSel = null, _methodSelObj = null, _methodRing = null;
   function clearMethodGroup(){
     if (typeof clearMethodSel === 'function') clearMethodSel();
+    _methodHover = null; _methodHoverObj = null;
+    _dropMethodRing(_methodHoverRing); _methodHoverRing = null;
     for (let i = journeyOrbs.length - 1; i >= 0; i--){
       if (journeyOrbs[i].userData.methodPick) journeyOrbs.splice(i, 1);
     }
@@ -10404,6 +10422,7 @@ init();
     // 每阶段：站台 + 阶段名 + 实际用到的思维工具（2~4 字路牌，带证据轮次）
     let crossLabelDone = false;
     stages.forEach((s, i) => {
+      const stageStart = G.children.length;   // v0.9.70：本阶段所有 3D 对象打标，供点选聚焦
       const p = pts[i];
       const visible = s.seqFrom >= inViewFrom;
       const isActive = s.index === active;
@@ -10455,12 +10474,15 @@ init();
         crossLabelDone = true;
         addLbl('未选之路', '#a8b8d8', [p[0] - 3.4, p[1] - 2.7, p[2] - 0.8], 0.95);
       }
+      // 递归打标：orb 为 Group，其内部 core 子对象也要随阶段淡化/恢复
+      for (let j = stageStart; j < G.children.length; j++)
+        G.children[j].traverse(x => { x.userData.methodStage = i; });
     });
     // 此刻：当前阶段正在用的思维工具（来自真实文本主信号，不编造）
     const activeIdx = Math.max(0, active - 1);
     const ap = pts[activeIdx];
     const nowTool = (d.activeTools || []).slice(-1)[0] || '显影';
-    addLbl('此刻 · ' + nowTool, '#5ee0ff', [ap[0] + 2.0, ap[1] + 3.9, ap[2]], 1.15);
+    addLbl('此刻 · ' + nowTool, '#5ee0ff', [ap[0] + 2.0, ap[1] + 3.9, ap[2]], 1.15).userData.methodStage = activeIdx;
     const branches = (d.stats && d.stats.roadsNotTaken) || 0;
     _methodData = d;
     window.__cockpitMethod = {
@@ -10474,8 +10496,66 @@ init();
     if (window.__cockpitSpace) window.__cockpitSpace.branches = branches;
     spaceFrameCamera();
   }
-  /* ── v0.9.68/69 · 方法地图交互：点一下展开真实证据，再点/点 ×/点空白收起 ──
-     零快捷键、零按钮阵列；只读投影：不改会话、不写账本、不伪造执行。 */
+  /* ── v0.9.68/69/70 · 方法地图交互：hover 点亮、点一下聚焦阶段并展开真实证据，
+     再点/点 ×/点空白收起；拖拽自由观察、双击空白回全景。零快捷键与按钮阵列；
+     只读投影：不改会话、不写账本、不伪造执行。 */
+  let _methodHover = null, _methodHoverObj = null, _methodHoverRing = null;
+  function _methodRingMesh(pos, inner, outer, color, opacity){
+    const r = new THREE.Mesh(
+      new THREE.RingGeometry(inner, outer, 32),
+      new THREE.MeshBasicMaterial({color, side:THREE.DoubleSide, transparent:true, opacity, depthWrite:false})
+    );
+    r.position.copy(pos);
+    if (_methodGroup) _methodGroup.add(r);
+    return r;
+  }
+  function _dropMethodRing(r){
+    if (!r) return;
+    if (r.parent) r.parent.remove(r);
+    if (r.geometry) r.geometry.dispose();
+    if (r.material) r.material.dispose();
+  }
+  // 3D 场景内即时反馈：hover/选中的节点放大加环，同阶段保持亮、其余阶段退到背景
+  function applyMethodEmphasis(){
+    if (!_methodGroup) return;
+    const focus = _methodSel || _methodHover;
+    const focusStage = focus ? focus.stageIndex : -1;
+    _methodGroup.traverse(o => {
+      const ms = o.userData && o.userData.methodStage;
+      if (ms === undefined || ms === null) return;
+      const mat = o.material;
+      if (mat){
+        if (o.userData.baseOpacity === undefined)
+          o.userData.baseOpacity = (mat.opacity === undefined ? 1 : mat.opacity);
+        mat.transparent = true;
+        mat.opacity = (focusStage >= 0 && ms !== focusStage)
+          ? o.userData.baseOpacity * 0.22 : o.userData.baseOpacity;
+      }
+      if (o.userData.methodPick)
+        o.scale.setScalar(o === _methodSelObj ? 1.45 : (o === _methodHoverObj ? 1.28 : 1));
+    });
+    if (window.__cockpitMethod){
+      window.__cockpitMethod.focusStage = focusStage;
+      window.__cockpitMethod.hover = _methodHover ? _methodHover.label : null;
+    }
+  }
+  function methodHover(pick, orb){
+    if (!_methodGroup) return;
+    if (_methodHoverObj === (orb || null)) return;
+    _methodHover = pick || null;
+    _methodHoverObj = orb || null;
+    _dropMethodRing(_methodHoverRing); _methodHoverRing = null;
+    if (_methodHoverObj && _methodHoverObj !== _methodSelObj)
+      _methodHoverRing = _methodRingMesh(_methodHoverObj.position, 0.55, 0.70, '#5ee0ff', 0.6);
+    applyMethodEmphasis();
+  }
+  function resetMethodView(){
+    if (!_methodGroup) return;
+    clearMethodSel();
+    methodHover(null, null);
+    if (typeof spaceFrameCamera === 'function') spaceFrameCamera(null, null, true);
+    if (window.__cockpitMethod) window.__cockpitMethod.viewReset = (window.__cockpitMethod.viewReset || 0) + 1;
+  }
   function pickMethodOrb(e){
     if (!_methodGroup || !_methodData) return null;
     mouse.x = (e.clientX / innerWidth) * 2 - 1;
@@ -10527,15 +10607,10 @@ init();
   function clearMethodSel(){
     const card = document.getElementById('mmDetail');
     if (card) card.classList.remove('show');
-    if (_methodSelObj) _methodSelObj.scale.setScalar(1);
-    if (_methodRing){
-      if (_methodRing.parent) _methodRing.parent.remove(_methodRing);
-      if (_methodRing.geometry) _methodRing.geometry.dispose();
-      if (_methodRing.material) _methodRing.material.dispose();
-      _methodRing = null;
-    }
+    _dropMethodRing(_methodRing); _methodRing = null;
     _methodSel = null; _methodSelObj = null;
     if (window.__cockpitMethod) window.__cockpitMethod.selected = null;
+    applyMethodEmphasis();
   }
   function showMethodDetail(pick, orb, toggle){
     const card = document.getElementById('mmDetail');
@@ -10552,15 +10627,8 @@ init();
       : pick.type === 'tool' ? '工具证据' : '未选之路';
     document.getElementById('mmBody').innerHTML = methodDetailHtml(pick);
     card.classList.add('show');
-    if (orb){
-      orb.scale.setScalar(1.45);
-      _methodRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.7, 0.88, 32),
-        new THREE.MeshBasicMaterial({color:'#5ee0ff', side:THREE.DoubleSide, transparent:true, opacity:0.85, depthWrite:false})
-      );
-      _methodRing.position.copy(orb.position);
-      if (_methodGroup) _methodGroup.add(_methodRing);
-    }
+    if (orb) _methodRing = _methodRingMesh(orb.position, 0.7, 0.88, '#5ee0ff', 0.85);
+    applyMethodEmphasis();
     if (window.__cockpitMethod) window.__cockpitMethod.selected = pick.label;
   }
   document.getElementById('mmClose')?.addEventListener('click', clearMethodSel);
@@ -10927,6 +10995,27 @@ init();
           x: Math.round((p.x + 1) * innerWidth / 2),
           y: Math.round((1 - p.y) * innerHeight / 2),
         }));
+      }
+      return out;
+    },
+    // v0.9.70 · 方法地图 3D 内互动状态（hover/聚焦的实际视觉变化与手动视角）
+    get methodVisualState(){
+      const out = { orbs: [], yaw: null, pitch: null, dist: null, manualCamDirty: false };
+      if (typeof cam !== 'undefined'){
+        out.yaw = cam.yaw; out.pitch = cam.pitch; out.dist = cam.dist;
+        out.manualCamDirty = manualCamDirty;
+      }
+      if (typeof _methodGroup === 'undefined' || !_methodGroup) return out;
+      for (const o of journeyOrbs){
+        if (!o.userData.methodPick) continue;
+        const core = o.userData.core || o;
+        const mat = core.material;
+        out.orbs.push({
+          type: o.userData.methodPick.type,
+          stage: o.userData.methodStage,
+          scale: +o.scale.x.toFixed(3),
+          opacity: mat ? +(mat.opacity === undefined ? 1 : mat.opacity).toFixed(3) : 1,
+        });
       }
       return out;
     },

@@ -218,6 +218,58 @@ async function waitRuns(page, timeoutMs){
   ok('点未选之路看到当时问题与最终选择', d3.show && d3.title === roadPt.label
      && /当时的问题/.test(d3.body) && /最终选了/.test(d3.body), JSON.stringify(d3).slice(0, 260));
 
+  // 9) v0.9.70 · 3D 场景内互动：hover 点亮、点选阶段聚焦、拖拽视角不被重绘弹回、双击空白回全景
+  await p.mouse.click(700, 120);
+  await p.mouse.move(700, 120);
+  await p.waitForTimeout(200);
+  const vs0 = await p.evaluate(() => window.__cockpit.methodVisualState);
+  const baseOpacity = vs0.orbs.map(o => o.opacity);
+  const restored = (orbs) => orbs.length === baseOpacity.length
+    && orbs.every((o, k) => o.scale === 1 && Math.abs(o.opacity - baseOpacity[k]) < 0.01);
+  ok('默认全景无淡化', vs0.orbs.length === ix.pickables && restored(vs0.orbs),
+     JSON.stringify(vs0.orbs.slice(0, 3)));
+
+  const hp = ix.pts.find(x => x.type === 'stage' && x.label === '归因');
+  await p.mouse.move(hp.x, hp.y);
+  await p.waitForTimeout(150);
+  const vh = await p.evaluate(() => ({ v: window.__cockpit.methodVisualState, m: window.__cockpitMethod }));
+  ok('hover 点亮同阶段并淡化其余', vh.m.hover === hp.label && vh.m.focusStage === 0
+     && vh.v.orbs.some((o, k) => o.stage === 0 && o.scale > 1.1 && Math.abs(o.opacity - baseOpacity[k]) < 0.01)
+     && vh.v.orbs.every((o, k) => o.stage === 0 || o.opacity < baseOpacity[k] * 0.5),
+     JSON.stringify({ hover: vh.m.hover, focus: vh.m.focusStage, orbs: vh.v.orbs.slice(0, 4) }));
+
+  await p.mouse.move(700, 120);
+  await p.waitForTimeout(150);
+  const vhOff = await p.evaluate(() => ({ v: window.__cockpit.methodVisualState, m: window.__cockpitMethod }));
+  ok('鼠标移开恢复全景', vhOff.m.hover === null && vhOff.m.focusStage === -1
+     && restored(vhOff.v.orbs));
+
+  await p.mouse.click(hp.x, hp.y);
+  await p.waitForTimeout(200);
+  const vsSel = await p.evaluate(() => ({ v: window.__cockpit.methodVisualState, m: window.__cockpitMethod }));
+  ok('点选在 3D 内聚焦该阶段', vsSel.m.focusStage === 0
+     && vsSel.v.orbs.some(o => o.stage === 0 && o.scale >= 1.44)
+     && vsSel.v.orbs.every((o, k) => o.stage === 0 || o.opacity < baseOpacity[k] * 0.5),
+     JSON.stringify({ focus: vsSel.m.focusStage, orbs: vsSel.v.orbs.slice(0, 4) }));
+
+  await p.mouse.move(900, 450);
+  await p.mouse.down();
+  await p.mouse.move(820, 450, { steps: 6 });
+  await p.mouse.up();
+  await p.waitForTimeout(300);
+  const yaw1 = await p.evaluate(() => window.__cockpit.methodVisualState.yaw);
+  await p.waitForTimeout(2000);
+  const yaw2 = await p.evaluate(() => window.__cockpit.methodVisualState.yaw);
+  ok('拖拽视角不被重绘弹回', Math.abs(yaw1 + Math.PI/2) > 0.05 && Math.abs(yaw2 - yaw1) < 0.05,
+     JSON.stringify([yaw1, yaw2]));
+
+  await p.mouse.dblclick(700, 120);
+  await p.waitForTimeout(250);
+  const vr = await p.evaluate(() => ({ v: window.__cockpit.methodVisualState, m: window.__cockpitMethod }));
+  ok('双击空白回全景', vr.m.viewReset >= 1 && vr.m.selected === null
+     && Math.abs(vr.v.yaw + Math.PI/2) < 0.05 && restored(vr.v.orbs),
+     JSON.stringify({ reset: vr.m.viewReset, yaw: vr.v.yaw }));
+
   ok('无页面异常', errs.length === 0, JSON.stringify(errs));
   await b.close();
   console.log(`\nRESULT ${pass}/${pass + fail} passed`);
