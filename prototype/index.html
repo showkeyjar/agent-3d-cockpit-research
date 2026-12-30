@@ -471,6 +471,17 @@
   #tmPanel .mp-note{color:var(--muted);font-size:10px;line-height:1.6;
     padding:0 14px 10px;border-top:1px solid var(--border);margin-top:4px;padding-top:8px;}
   #tmPanel .mp-empty{color:var(--muted);font-size:11px;padding:16px 4px;text-align:center;}
+  /* v0.9.69 · 操作极简：方法地图模式只留「点节点看证据」，旧视图胶囊与按钮阵列退出 */
+  body.method-mode #progressHud, body.method-mode #cameraHud, body.method-mode #emptyState,
+  body.method-mode #headbar #histBtn, body.method-mode #headbar #timelineBtn,
+  body.method-mode #headbar #decisionBtn, body.method-mode #headbar #modelBtn,
+  body.method-mode #headbar #dock3dBtn, body.method-mode #headbar #replayDropBtn,
+  body.method-mode #headbar #statusDot .sd{display:none !important;}
+  body.method-mode #headbar{pointer-events:none;}
+  #mmHint{position:fixed;right:22px;bottom:82px;z-index:12;display:none;
+    font-size:11px;color:rgba(160,210,235,.62);letter-spacing:.4px;pointer-events:none;}
+  body.method-mode #mmHint{display:block;}
+  body.method-mode #mmHint.seen{opacity:0;transition:opacity .4s;}
   /* v0.9.68 · 方法地图交互详情卡：点击 3D 阶段/工具/未选之路后按需出现，默认零遮挡 */
   #mmDetail{position:fixed;right:18px;bottom:78px;width:min(380px,42vw);max-height:62vh;
     display:none;flex-direction:column;z-index:35;overflow:hidden;border-radius:12px;
@@ -493,11 +504,6 @@
     border:1px solid rgba(94,224,255,.22);color:#bfe9ff;}
   #mmDetail .mm-db .mm-chip.not{background:rgba(143,163,200,.09);
     border-color:rgba(143,163,200,.28);color:#a8b8d8;text-decoration:line-through;}
-  #mmDetail .mm-df{display:flex;align-items:center;gap:6px;padding:8px 12px;
-    border-top:1px solid var(--border);}
-  #mmDetail .mm-df button{border:1px solid var(--border);background:rgba(255,255,255,.05);
-    color:#bfe9ff;border-radius:6px;padding:3px 9px;font-size:10px;cursor:pointer;font-family:inherit;}
-  #mmDetail .mm-df .mm-hint{margin-left:auto;font-size:9px;color:var(--muted);}
   #replayDrop{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
     background:rgba(2,3,10,.86);backdrop-filter:blur(6px);}
   #replayDrop.show{display:flex;}
@@ -1482,16 +1488,12 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   <div class="mp-note" id="tmNote"></div>
 </div>
 
-<!-- v0.9.68 · 方法地图交互详情卡（点击 3D 图元按需展开真实证据） -->
+<!-- v0.9.68/69 · 方法地图交互详情卡：点一下展开、再点一下或点 × 收起，无快捷键与按钮阵列 -->
+<div id="mmHint">点任意节点看证据</div>
 <div id="mmDetail" role="dialog" aria-label="方法地图证据">
   <div class="mm-dh"><b id="mmTitle">—</b><span class="mm-tag" id="mmTag">只读证据</span>
-    <button id="mmClose" title="收起（Esc）">×</button></div>
+    <button id="mmClose" title="收起">×</button></div>
   <div class="mm-db" id="mmBody"></div>
-  <div class="mm-df">
-    <button id="mmPrev" title="上一阶段">← 上一阶段</button>
-    <button id="mmNext" title="下一阶段">下一阶段 →</button>
-    <span class="mm-hint">← → 切换 · Esc 收起</span>
-  </div>
 </div>
 
 <!-- v0.9.57 · 账本粘贴/导入入口 -->
@@ -1600,6 +1602,10 @@ body.immersive #immersiveHud{display:block;opacity:1;}
   var p = new URLSearchParams(location.search);
   if (p.get('space') === '1') document.body.classList.add('space-mode');
   else if (p.get('brief') === '1') document.body.classList.add('brief-mode');
+  // v0.9.69 · 方法地图模式（?stream= 且非 method=0）：旧视图胶囊与按钮阵列退出，
+  // 只留 3D 谱系 + 点节点看证据
+  else if ((p.get('stream') || '') && p.get('method') !== '0')
+    document.body.classList.add('method-mode');
 })();
 </script>
 <div id="spaceDot"></div>
@@ -2529,16 +2535,6 @@ window.addEventListener('keydown', e => {
     const _ae = document.activeElement;
     const _typing = _ae && (_ae.tagName === 'INPUT' || _ae.tagName === 'TEXTAREA' || _ae.isContentEditable);
     if (_typing && e.key !== 'Escape') return;
-  }
-  // v0.9.68 · 方法地图键盘交互：Esc 收证据卡、← → 逐阶段浏览（只读投影，不改会话）
-  if (e.key === 'Escape' && document.getElementById('mmDetail')?.classList.contains('show')){
-    e.preventDefault(); clearMethodSel(); return;
-  }
-  if (typeof METHOD_3D !== 'undefined' && METHOD_3D && window.__cockpitMethod
-      && window.__cockpitMethod.stages > 0 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')){
-    e.preventDefault();
-    selectMethodStage(e.key === 'ArrowLeft' ? -1 : 1);
-    return;
   }
   // v0.9.19：空闲且未开时间线时，Esc 先退出键盘选路（优先级高于时间线收起 / 停止生成）
   if (e.key === 'Escape' && _kbGroup !== null && execInfo.done &&
@@ -9295,7 +9291,11 @@ const STANDALONE = new URLSearchParams(location.search).get('standalone') === '1
 const LIVE_MODE_LABEL = STANDALONE ? ' <b style="color:#7fe3d0">常驻独立窗口</b>' : '';
 // v0.9.61 · map 模式：3D 节点照常随 stream 长，但旧流水账面板不再渲染（交给思考地图面板），
 // 否则 stream 每次轮询都会把 replayPanel 重新 show 出来、两个面板叠在一起。
-const MAP_MODE = new URLSearchParams(location.search).get('map') === '1';
+// v0.9.69 · 方法地图模式默认展示「思考地图 · 决策轨迹」（而非账本流水账），
+// 无需再记 map=1；?map=0 可显式回到账本回放。
+const MAP_MODE = new URLSearchParams(location.search).get('map') === '1'
+  || (document.body.classList.contains('method-mode')
+      && new URLSearchParams(location.search).get('map') !== '0');
 // v0.9.64 · 3D 空间视图（?space=1）：3D 为主、文字全收，信息靠纵深/分层/连线/视野带表达
 const SPACE_MODE = new URLSearchParams(location.search).get('space') === '1';
 // v0.9.67 · 3D 主视图默认升到「阶段 × 工具谱系」：真实对话流不再画 Q/T/A 事件球带。
@@ -10104,6 +10104,7 @@ function bootReplayUI(){
   const hb = document.getElementById('headbar');
   if (hb){
     const b = document.createElement('button');
+    b.id = 'replayDropBtn';
     b.textContent = '载入账本';
     b.title = '粘贴一份 runs JSON 做只读回放';
     b.style.cssText = 'pointer-events:auto;cursor:pointer;border:1px solid rgba(94,224,255,.35);'
@@ -10133,9 +10134,9 @@ function bootReplayUI(){
   if (st && !qAll.get('runs') && !rf){
     startSessionStream(st, Number(qAll.get('tail'))||6, qAll.get('tools')==null?4:Number(qAll.get('tools')));
   }
-  // v0.9.61 · ?map=1 思考地图：替代流水账面板，3D 场景仍随 stream 联动。
-  // 目标会话取 stream 参数（没有就用 auto），与 3D 节点同源。
-  if (qAll.get('map') === '1' && qAll.get('report') !== '1'){
+  // v0.9.61/69 · 思考地图：方法地图模式默认启用（不必再记 ?map=1），
+  // 替代流水账面板，3D 场景仍随 stream 联动；?map=0 可显式回到账本回放。
+  if (MAP_MODE && qAll.get('report') !== '1'){
     const mapName = (st && st !== 'auto') ? st : 'auto';
     // 隐藏流水账面板，交给地图面板（3D 节点照常长，只是不显示旧面板）
     document.getElementById('replayPanel')?.classList.remove('show');
@@ -10473,8 +10474,8 @@ init();
     if (window.__cockpitSpace) window.__cockpitSpace.branches = branches;
     spaceFrameCamera();
   }
-  /* ── v0.9.68 · 方法地图交互：3D 图元可点、真实证据按需展开、←→ 切阶段、Esc 收起 ──
-     只读投影：点击只查看/切换证据，不改会话、不写账本、不伪造执行。 */
+  /* ── v0.9.68/69 · 方法地图交互：点一下展开真实证据，再点/点 ×/点空白收起 ──
+     零快捷键、零按钮阵列；只读投影：不改会话、不写账本、不伪造执行。 */
   function pickMethodOrb(e){
     if (!_methodGroup || !_methodData) return null;
     mouse.x = (e.clientX / innerWidth) * 2 - 1;
@@ -10543,6 +10544,7 @@ init();
       && _methodSel.stageIndex === pick.stageIndex;
     clearMethodSel();
     if (toggle !== false && same) return;   // 再点同一图元 = 收起
+    document.getElementById('mmHint')?.classList.add('seen');  // 点过一次即隐去引导，不再占视线
     _methodSel = pick;
     _methodSelObj = orb || null;
     document.getElementById('mmTitle').textContent = pick.label || '—';
@@ -10561,18 +10563,7 @@ init();
     }
     if (window.__cockpitMethod) window.__cockpitMethod.selected = pick.label;
   }
-  function selectMethodStage(delta){
-    const d = _methodData; if (!d || !d.stages || !d.stages.length) return;
-    const cur = _methodSel ? _methodSel.stageIndex : ((d.activeStage || d.stages.length) - 1);
-    const idx = Math.max(0, Math.min(d.stages.length - 1, cur + delta));
-    const s = d.stages[idx];
-    const orb = (_methodGroup && _methodGroup.children.find(o => o.userData.methodPick
-      && o.userData.methodPick.type === 'stage' && o.userData.methodPick.stageIndex === idx)) || null;
-    showMethodDetail({type:'stage', stageIndex: idx, label: s.name}, orb, false);
-  }
   document.getElementById('mmClose')?.addEventListener('click', clearMethodSel);
-  document.getElementById('mmPrev')?.addEventListener('click', () => selectMethodStage(-1));
-  document.getElementById('mmNext')?.addEventListener('click', () => selectMethodStage(1));
   function bootSpace(){
     const q = new URLSearchParams(location.search);
     const name = (q.get('stream') && q.get('stream') !== 'auto') ? q.get('stream') : 'auto';

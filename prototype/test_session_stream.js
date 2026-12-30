@@ -46,7 +46,8 @@ function toolPair(name, args, output) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errs = [];
   page.on('pageerror', e => errs.push(e.message));
-  const url = 'http://127.0.0.1:8770/?stream=' + NAME + '&tail=6&tools=4&test=1';
+  // v0.9.69 · 方法地图模式默认展示决策骨架；显式 map=0 测试旧流水账面板徽标
+  const url = 'http://127.0.0.1:8770/?stream=' + NAME + '&tail=6&tools=4&test=1&map=0';
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => window.__cockpitLive && window.__cockpitLive.state.runs >= 4,
     null, { timeout: 20000 });

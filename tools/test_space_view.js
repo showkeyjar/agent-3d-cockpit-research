@@ -89,7 +89,11 @@ async function waitRuns(page, timeoutMs){
   // 6) v0.9.67 · 默认主视图（无 space 参数）3D 已是同一阶段 × 工具谱系，
   //    ?method=0 可回退旧 Q/T/A 事件球带；思考地图侧栏与零文字模式分离。
   await p.goto(BASE + '/?stream=auto&tail=6&tools=2&map=1', { waitUntil: 'domcontentloaded' });
-  await p.waitForFunction(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0, null, { timeout: 15000 });
+  for (let i = 0; i < 40; i++){
+    const ready = await p.evaluate(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0);
+    if (ready) break;
+    await p.waitForTimeout(400);
+  }
   const main = await p.evaluate(() => ({
     method: window.__cockpitMethod,
     labels: window.__cockpit.spaceLabels || [],
@@ -134,15 +138,28 @@ async function waitRuns(page, timeoutMs){
   const briefOk = await p.evaluate(() => getComputedStyle(document.getElementById('briefView')).display !== 'none');
   ok('brief 视图保留', briefOk);
 
-  // 8) v0.9.68 · 方法地图交互：3D 图元可点、真实证据按需展开、←→ 切阶段、Esc 收起
-  await p.goto(BASE + '/?stream=auto&tail=6&tools=2&map=1', { waitUntil: 'domcontentloaded' });
-  await p.waitForFunction(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0, null, { timeout: 15000 });
+  // 8) v0.9.68/69 · 方法地图交互：点一下看证据、再点/点×/点空白收起；零快捷键与按钮阵列
+  await p.goto(BASE + '/?stream=auto', { waitUntil: 'domcontentloaded' });
+  await p.waitForFunction(() => window.__cockpitMethod && window.__cockpitMethod.stages > 0
+    && document.getElementById('tmPanel').classList.contains('show'), null, { timeout: 15000 });
   await p.waitForTimeout(1200);
   const ix = await p.evaluate(() => ({
     tmRight: document.getElementById('tmPanel').getBoundingClientRect().right,
     pts: window.__cockpit.methodPickPoints,
     pickables: window.__cockpitMethod.pickables,
+    mode: document.body.className,
+    hint: document.getElementById('mmHint').innerText,
+    hintShown: getComputedStyle(document.getElementById('mmHint')).display === 'block',
+    chromeHidden: ['progressHud','cameraHud','emptyState','replayDropBtn'].every(id => {
+      const e = document.getElementById(id); return !e || getComputedStyle(e).display === 'none';
+    }),
+    oldButtonsHidden: ['histBtn','timelineBtn','decisionBtn','modelBtn','dock3dBtn'].every(id =>
+      getComputedStyle(document.getElementById(id)).display === 'none'),
   }));
+  ok('最简 URL 无需 map=1 即出决策轨迹', ix.mode === 'method-mode'
+     && ix.tmRight > 0 && ix.chromeHidden && ix.oldButtonsHidden,
+     JSON.stringify({ mode: ix.mode, chromeHidden: ix.chromeHidden, oldButtonsHidden: ix.oldButtonsHidden }));
+  ok('一行极简引导', ix.hintShown && ix.hint === '点任意节点看证据', JSON.stringify([ix.hintShown, ix.hint]));
   ok('3D 图元全部可点且未被侧栏遮挡', ix.pickables > 8
      && ix.pts.length === ix.pickables
      && ix.pts.every(x => x.x > ix.tmRight + 10 && x.x < 1430 && x.y > 60 && x.y < 840),
@@ -159,11 +176,22 @@ async function waitRuns(page, timeoutMs){
   }));
   ok('点阶段站台展开真实证据卡', d1.show && d1.title === stagePt.label
      && /真实第/.test(d1.body) && d1.selected === stagePt.label, JSON.stringify(d1).slice(0, 220));
+  ok('详情卡无按钮阵列与快捷键提示', await p.evaluate(() =>
+    document.querySelectorAll('#mmDetail button').length === 1
+    && !document.querySelector('#mmDetail .mm-df')));
+  ok('引导点过一次即隐去', await p.evaluate(() =>
+    document.getElementById('mmHint').classList.contains('seen')));
+
+  await p.click('#mmClose');
+  await p.waitForTimeout(200);
+  ok('点 × 收起详情卡', !(await p.evaluate(() => document.getElementById('mmDetail').classList.contains('show'))));
+
+  await p.mouse.click(stagePt.x, stagePt.y);
+  await p.waitForTimeout(200);
   await p.mouse.click(stagePt.x, stagePt.y);
   await p.waitForTimeout(200);
   ok('再点同一图元收起', !(await p.evaluate(() => document.getElementById('mmDetail').classList.contains('show'))));
 
-  await p.keyboard.press('Escape');
   const toolPt = ix.pts.find(x => x.type === 'tool' && x.x < 1000);
   await p.mouse.click(toolPt.x, toolPt.y);
   await p.waitForTimeout(200);
@@ -175,7 +203,10 @@ async function waitRuns(page, timeoutMs){
   ok('点思维工具展开证据轮次', d2.show && d2.title === toolPt.label
      && /证据轮次/.test(d2.body) && /证据来源/.test(d2.body), JSON.stringify(d2).slice(0, 220));
 
-  await p.keyboard.press('Escape');
+  await p.mouse.click(700, 120);   // 点空白收起
+  await p.waitForTimeout(200);
+  ok('点空白收起详情卡', !(await p.evaluate(() => document.getElementById('mmDetail').classList.contains('show'))));
+
   const roadPt = ix.pts.find(x => x.type === 'roadNot' && x.x < 1000);
   await p.mouse.click(roadPt.x, roadPt.y);
   await p.waitForTimeout(200);
@@ -186,14 +217,6 @@ async function waitRuns(page, timeoutMs){
   }));
   ok('点未选之路看到当时问题与最终选择', d3.show && d3.title === roadPt.label
      && /当时的问题/.test(d3.body) && /最终选了/.test(d3.body), JSON.stringify(d3).slice(0, 260));
-
-  await p.keyboard.press('ArrowRight');
-  await p.waitForTimeout(200);
-  const d4 = await p.evaluate(() => document.getElementById('mmTitle').textContent);
-  ok('→ 切换阶段', d4 !== d3.title, d4 + ' vs ' + d3.title);
-  await p.keyboard.press('Escape');
-  await p.waitForTimeout(200);
-  ok('Esc 收起详情卡', !(await p.evaluate(() => document.getElementById('mmDetail').classList.contains('show'))));
 
   ok('无页面异常', errs.length === 0, JSON.stringify(errs));
   await b.close();
