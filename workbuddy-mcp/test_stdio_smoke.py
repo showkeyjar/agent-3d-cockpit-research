@@ -100,6 +100,24 @@ class StdioSmokeTest(unittest.TestCase):
             self.assertIn("## 三、思考地图", rtext)
             self.assertIn("```mermaid", rtext)
             self.assertNotIn("## 账本已落盘", rtext)  # 默认不写盘
+
+            # method-map@1 已并入 MCP：stdio 协议级验证，不依赖 8770 后端
+            pi_runs = [{"seq": 1, "kind": "intent", "context": "分析原因，为什么用不起来"},
+                       {"seq": 2, "kind": "tool", "context": "pytest"},
+                       {"seq": 3, "kind": "intent", "context": "把思维工具谱系做成 MCP skill"}]
+            send({
+                "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                "params": {
+                    "name": "method_map",
+                    "arguments": {"runs_json": json.dumps(pi_runs, ensure_ascii=False)},
+                },
+            })
+            mm = recv()
+            mmtext = mm["result"]["content"][0]["text"]
+            self.assertIn("agent-3d-cockpit/method-map@1", mmtext)
+            self.assertIn("## 阶段 × 思维工具谱系", mmtext)
+            self.assertIn("## 你可能没留意的环节", mmtext)
+            self.assertIn("【真人】待验", mmtext)
         finally:
             for stream in (proc.stdin, proc.stdout, proc.stderr):
                 try:
