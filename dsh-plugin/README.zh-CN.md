@@ -30,21 +30,32 @@
 
 ## 安装（本地开发）
 
-在能调用 `dsh` CLI 的终端，从仓库根目录执行：
+`dsh` 不在 PATH，用 DSH 自带 Electron 以 Node 模式跑官方插件 CLI（Windows PowerShell，从仓库根执行）：
 
-```bash
-dsh plugin --profile web add ./dsh-plugin
-dsh --profile web --dump-config        # 确认 thinking-map 这一行真的加载了
+```powershell
+$env:DSH_HOME = "C:/Users/smith/.dsh"
+$env:ELECTRON_RUN_AS_NODE = "1"
+& "D:/tools/Programs/DSH NEXT/DSH NEXT.exe" --expose-internals "D:/tools/Programs/DSH NEXT/resources/app.asar/lib/plugin-cli.js" desktop add "./dsh-plugin"
 ```
 
-然后重启 profile 使插件生效。卸载：
+bash / Git Bash 等价写法：
 
 ```bash
-dsh plugin --profile web remove @xidong-ai/dsh-thinking-map
+DSH_HOME=C:/Users/smith/.dsh ELECTRON_RUN_AS_NODE=1 "D:/tools/Programs/DSH NEXT/DSH NEXT.exe" --expose-internals "D:/tools/Programs/DSH NEXT/resources/app.asar/lib/plugin-cli.js" desktop add ./dsh-plugin
 ```
 
-> 实际活跃 profile 是 `~/.dsh/profiles/desktop`（不是 `web`）；`dsh` 不在 PATH，官方 CLI入口为
-> `DSH_HOME=C:/Users/smith/.dsh "D:/tools/Programs/DSH NEXT/DSH NEXT.exe" --expose-internals "D:/tools/Programs/DSH NEXT/resources/app.asar/lib/plugin-cli.js" desktop add ./dsh-plugin`，装完重启 profile 生效。
+> `DSH_HOME=... cmd` 这种前置赋值只有 bash 认，PowerShell 会报错「无法将 DSH_HOME=... 项识别为 cmdlet」，必须写成 `$env:DSH_HOME = ...`。
+> 安装器会 `pnpm link` 本地目录（约 1 分钟，DSH 运行中也可执行），写入 `package.json` 的 `dependencies`（`link:`）与 `dsh.profile.bundles`；**真正加载需完全退出并重启 DSH**。
+
+卸载：
+
+```powershell
+$env:DSH_HOME = "C:/Users/smith/.dsh"
+$env:ELECTRON_RUN_AS_NODE = "1"
+& "D:/tools/Programs/DSH NEXT/DSH NEXT.exe" --expose-internals "D:/tools/Programs/DSH NEXT/resources/app.asar/lib/plugin-cli.js" desktop remove @xidong-ai/dsh-thinking-map
+```
+
+> 实际活跃 profile 是 `~/.dsh/profiles/desktop`（不是 `web`）。
 > 登记是 effect-based 的：插件 fiber 卸载时五个工具与会话事件桥自动撤销，不写用户状态、不改 profile 之外的任何文件（事件桥只写一份只读投影到 `COCKPIT_REPLAY_DIR` / 8770 的 `replay/`）。
 
 ## 验证

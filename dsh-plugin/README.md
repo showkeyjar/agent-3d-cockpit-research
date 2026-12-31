@@ -22,20 +22,32 @@ Structured inputs are passed as **JSON array strings** so the plugin does not de
 
 ## Install (local development)
 
-From the repository root, in a shell where the `dsh` CLI is available:
+`dsh` is not on PATH; run the official plugin CLI through DSH's bundled Electron in Node mode (Windows PowerShell, from the repo root):
 
-```bash
-dsh plugin --profile web add ./dsh-plugin
-dsh --profile web --dump-config        # verify the thinking-map row loaded
+```powershell
+$env:DSH_HOME = "C:/Users/smith/.dsh"
+$env:ELECTRON_RUN_AS_NODE = "1"
+& "D:/tools/Programs/DSH NEXT/DSH NEXT.exe" --expose-internals "D:/tools/Programs/DSH NEXT/resources/app.asar/lib/plugin-cli.js" desktop add "./dsh-plugin"
 ```
 
-Restart the profile. To remove:
+bash / Git Bash equivalent:
 
 ```bash
-dsh plugin --profile web remove @xidong-ai/dsh-thinking-map
+DSH_HOME=C:/Users/smith/.dsh ELECTRON_RUN_AS_NODE=1 "D:/tools/Programs/DSH NEXT/DSH NEXT.exe" --expose-internals "D:/tools/Programs/DSH NEXT/resources/app.asar/lib/plugin-cli.js" desktop add ./dsh-plugin
 ```
 
-Registration is effect-based: disposing the plugin fiber unregisters all four tools. No user state is written.
+> A leading `DSH_HOME=... cmd` assignment is bash syntax; PowerShell rejects it ("not recognized as a cmdlet") — use `$env:DSH_HOME = ...`.
+> The installer `pnpm link`s the local directory (~1 minute, safe while DSH is running) and writes `dependencies` (`link:`) plus `dsh.profile.bundles` in the profile's `package.json`. **A full DSH restart is required for the plugin to actually load.**
+
+Remove:
+
+```powershell
+$env:DSH_HOME = "C:/Users/smith/.dsh"
+$env:ELECTRON_RUN_AS_NODE = "1"
+& "D:/tools/Programs/DSH NEXT/DSH NEXT.exe" --expose-internals "D:/tools/Programs/DSH NEXT/resources/app.asar/lib/plugin-cli.js" desktop remove @xidong-ai/dsh-thinking-map
+```
+
+Registration is effect-based: disposing the plugin fiber unregisters everything (tools and session bridge). No user state is written.
 
 ## Verify
 
