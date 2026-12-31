@@ -1,6 +1,6 @@
 {
   "name": "@xidong-ai/dsh-thinking-map",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "DSH dual-face 插件：host 半身提供 session_report_auto 零入参审计与会话事件桥，client 半身注册右侧栏常驻「方法地图」面板（2D 思维纲领 + 按需 3D 空间回放），随会话自动跟随。",
   "license": "MIT",
   "type": "module",
@@ -41,7 +41,11 @@
       "patch": "./cordis.patch.yml"
     },
     "client": {
-      "inject": ["slots", "sidebarRightTabs", "sidebarRight"],
+      "inject": [
+        "slots",
+        "sidebarRightTabs",
+        "sidebarRight"
+      ],
       "platform": "web"
     }
   },

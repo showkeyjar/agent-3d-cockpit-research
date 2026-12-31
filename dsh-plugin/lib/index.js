@@ -10,14 +10,28 @@ import { createTools } from './tools.js';
 import { attachSessionSync } from './host-sync.js';
 
 export const name = 'thinking-map';
-export const inject = ['tools'];
+// 'sessions'：订阅 session/event 的前提（见 @deepseek-ai/dsh-session README 示例）
+export const inject = ['tools', 'sessions'];
 
 const DEFAULT_REPLAY_DIR = 'C:/Users/smith/WorkBuddy/2026-11-03-19-18-08/agent-3d-cockpit/replay';
 
 export function apply(ctx){
-  for (const tool of createTools(defineTool)) ctx.tools.register(tool);
+  const log = (msg) => {
+    try { console.error(msg); } catch { /* ignore */ }
+    try { if (ctx.logger && typeof ctx.logger.info === 'function') ctx.logger.info(msg); } catch { /* ignore */ }
+  };
+  log('[thinking-map] host apply 开始');
+  let tools = [];
+  try { tools = createTools(defineTool); }
+  catch (e){ log('[thinking-map] createTools 失败：' + ((e && e.message) || e)); }
+  let registered = 0;
+  for (const tool of tools){
+    try { ctx.tools.register(tool); registered += 1; }
+    catch (e){ log('[thinking-map] 工具注册失败 ' + (tool && tool.name) + '：' + ((e && e.message) || e)); }
+  }
+  if (registered) log('[thinking-map] 已注册 ' + registered + ' 个只读工具');
   // 每轮结束把真实 DSH 会话投影到 8770 的只读 replay/ 通道，供右侧栏常驻面板跟随；
-  // 目录不存在或 8770 未启动时静默 no-op，不影响五个只读工具。
+  // 目录不存在或 8770 未启动时记日志后 no-op，不影响五个只读工具。
   const replayDir = process.env.COCKPIT_REPLAY_DIR || DEFAULT_REPLAY_DIR;
-  ctx.effect(() => attachSessionSync(ctx, { replayDir }), 'thinking-map: session sync');
+  attachSessionSync(ctx, { replayDir, log });
 }

@@ -77,3 +77,36 @@ test('attachSessionSync：turn/end 后把真实 DSH 会话投影原子写入 rep
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('attachSessionSync：user/message 也触发（防抖）并输出首个事件日志', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-sync-um-'));
+  const replayDir = path.join(tmp, 'replay');
+  const sessionsDir = path.join(tmp, 'sessions');
+  fs.mkdirSync(replayDir);
+  fs.mkdirSync(sessionsDir);
+  const sid = 'sess-unit-um';
+  fs.writeFileSync(
+    path.join(sessionsDir, sid + '.jsonl'),
+    JSON.stringify(EV(1, 'user/message', { content: [{ type: 'text', text: '看方法地图' }] })) + '\n',
+    'utf8',
+  );
+  const prev = process.env.DSH_HOME;
+  process.env.DSH_HOME = tmp;
+  let handler = null;
+  const ctx = { on: (name, fn) => { if (name === 'session/event') handler = fn; return () => {}; } };
+  const logs = [];
+  const dispose = attachSessionSync(ctx, { replayDir, debounceMs: 10, log: m => logs.push(String(m)) });
+  try {
+    assert.equal(typeof handler, 'function');
+    handler({ id: sid }, { type: 'user/message' });
+    await new Promise(r => setTimeout(r, 80));
+    const file = path.join(replayDir, SYNC_NAME + '.json');
+    assert.ok(fs.existsSync(file), 'user/message 也应触发写出');
+    assert.ok(logs.some(l => l.includes('首个 session/event')), logs.join(' | '));
+    assert.ok(logs.some(l => l.includes('会话桥已就绪')), logs.join(' | '));
+  } finally {
+    dispose();
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

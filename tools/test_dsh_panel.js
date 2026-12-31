@@ -60,6 +60,19 @@ function ok(name, cond, extra){
       null, { timeout: 15000 });
     const rejected = await p.evaluate(() => window.__cockpitMethod.source);
     ok('非法文件名被白名单拒绝并回到 WorkBuddy 自动流', rejected === 'workbuddy-session', rejected);
+
+    // v0.9.81 · 投影文件缺失（会话桥未写出 / 404）时不冻结：回退自动流并保留 pending 标记
+    if (fs.existsSync(REPLAY)) fs.unlinkSync(REPLAY);
+    await p.evaluate(() => window.postMessage({ type: 'thinking-map:runs-file', name: 'dsh-current' }, 'http://127.0.0.1:8770'));
+    await p.waitForFunction(() => window.__cockpitMethod && window.__cockpitMethod.pending === true
+      && window.__cockpitMethod.source === 'workbuddy-session',
+      null, { timeout: 15000 });
+    const fb = await p.evaluate(() => ({
+      source: window.__cockpitMethod.source,
+      stages: window.__cockpitMethod.stages,
+      pending: window.__cockpitMethod.pending,
+    }));
+    ok('投影文件缺失时回退自动流不冻结', fb.source === 'workbuddy-session' && fb.stages > 0 && fb.pending === true, JSON.stringify(fb));
   } finally {
     await b.close();
     if (had) fs.writeFileSync(REPLAY, backup, 'utf8');

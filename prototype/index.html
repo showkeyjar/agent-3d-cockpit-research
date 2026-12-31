@@ -633,6 +633,35 @@
     border:1px solid var(--chip-border);color:var(--chip-text);}
   #mmDetail .mm-db .mm-chip.not{background:var(--soft-bg);
     border-color:var(--border);color:var(--muted);text-decoration:line-through;}
+  /* v0.9.81 · 窄屏适配（DSH 右侧栏约 360–520px）：面板铺满、字号可读、证据卡改底部抽屉 */
+  #viewSwitchFloat{display:none;font-size:11px;color:var(--cyan);text-decoration:none;
+    border:1px solid color-mix(in srgb, var(--cyan) 28%, transparent);border-radius:7px;
+    padding:4px 9px;background:var(--panel-solid);backdrop-filter:blur(12px);}
+  body.narrow-ui.outline-mode #tmPanel{left:8px;right:8px;transform:none;width:auto;
+    top:56px;max-height:calc(100vh - 72px);}
+  body.narrow-ui #tmPanel .mp-head{flex-wrap:nowrap;gap:6px;padding:9px 12px;}
+  body.narrow-ui #tmPanel .mp-head b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  body.narrow-ui #tmPanel .mp-head .mp-badge{display:none;}
+  body.narrow-ui #viewSwitch{font-size:11px;padding:3px 8px;white-space:nowrap;flex:none;}
+  body.narrow-ui #tmPanel .mp-stats{padding:8px 12px 2px;}
+  body.narrow-ui #tmPanel .mp-stats span{font-size:11px;}
+  body.narrow-ui #mmOutline{padding:8px 12px 10px;}
+  body.narrow-ui #mmOutline .mo-h{font-size:11px;margin:4px 0 7px;}
+  body.narrow-ui #mmOutline .mo-stage{padding:8px 9px;margin-bottom:6px;}
+  body.narrow-ui #mmOutline .mo-st{font-size:12px;gap:7px;}
+  body.narrow-ui #mmOutline .mo-st .mo-n{width:17px;height:17px;font-size:10px;}
+  body.narrow-ui #mmOutline .mo-st .mo-r{font-size:10px;white-space:nowrap;}
+  body.narrow-ui #mmOutline .mo-chip{font-size:10px;padding:2px 7px;}
+  body.narrow-ui #mmOutline .mo-chip small{font-size:9px;}
+  body.narrow-ui #mmOutline .mo-spot{font-size:10px;white-space:normal;line-height:1.5;}
+  body.narrow-ui #mmDetail{left:8px;right:8px;bottom:8px;width:auto;max-height:56vh;}
+  body.narrow-ui #mmDetail .mm-db{font-size:12px;}
+  body.narrow-ui #mmDetail .mm-dh b{font-size:13px;}
+  /* 窄屏 3D 空间回放：让路给 3D 场景，只留一个返回 2D 的浮动链接；证据卡仍走底部抽屉 */
+  body.narrow-ui.method-mode:not(.outline-mode) #tmPanel{display:none !important;}
+  body.narrow-ui.method-mode:not(.outline-mode) #viewSwitchFloat{display:inline-block;
+    position:fixed;top:56px;right:10px;z-index:36;}
+  body.narrow-ui.method-mode:not(.outline-mode) #mmHint{right:12px;bottom:12px;font-size:10px;}
   #replayDrop{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
     background:rgba(2,3,10,.86);backdrop-filter:blur(6px);}
   #replayDrop.show{display:flex;}
@@ -1622,6 +1651,7 @@ body.immersive #immersiveHud{display:block;opacity:1;}
 
 <!-- v0.9.68/69/74/75 · 方法地图交互详情卡：点一下展开、再点同一节点或点空白收起，全程零按钮 -->
 <div id="mmHint">点阶段看证据 · 拖动转视角</div>
+<a id="viewSwitchFloat" href="?stream=auto&outline=1&tail=6&tools=2">纯 2D 纲领 ↗</a>
 <div id="mmDetail" role="dialog" aria-label="方法地图证据">
   <div class="mm-dh"><b id="mmTitle">—</b><span class="mm-tag" id="mmTag">只读证据</span></div>
   <div class="mm-db" id="mmBody"></div>
@@ -1769,6 +1799,8 @@ body.immersive #immersiveHud{display:block;opacity:1;}
       keep.push('outline=1');
       vs.href = '?' + keep.join('&');
     }
+    var vf = document.getElementById('viewSwitchFloat');
+    if (vf) vf.href = vs.href;
   }
 })();
 </script>
@@ -1877,13 +1909,14 @@ function applyHostTheme(name, tokens, source){
     window.__cockpitMethod.themeSource = HOST_THEME.source;
   }
   // 纯 2D ↔ 3D 空间回放切换时带走宿主主题，避免配色回弹
-  const vs = document.getElementById('viewSwitch');
-  if (vs && vs.href){
+  for (const id of ['viewSwitch', 'viewSwitchFloat']){
+    const el = document.getElementById(id);
+    if (!el || !el.href) continue;
     try {
-      const u = new URL(vs.href);
+      const u = new URL(el.href);
       u.searchParams.set('theme', preset);
       if (Object.keys(HOST_THEME.tokens).length) u.searchParams.set('themeSource', 'host');
-      vs.href = u.pathname + u.search;
+      el.href = u.pathname + u.search;
     } catch(_) {}
   }
   return T;
@@ -2700,6 +2733,7 @@ const spaceCam = {
   tTarget: new THREE.Vector3(...SPACE_CAM_HOME.target),
   manual: false,
 };
+try { window.__spaceCam = spaceCam; } catch(_) {}
 // 仅 bootSpace() 激活的方法地图（?stream / ?space=1 / ?ice=1）启用自由相机；
 // 普通首页仍守「机位钉在路面正上方」的旅程轨道不变量。
 let SPACE_FREE_CAM = false;
@@ -2708,10 +2742,11 @@ function spacePitchMin(){
   return Math.asin(Math.max(-0.95, Math.min(0.95, v)));
 }
 function resetSpaceCam(){
-  spaceCam.yaw = spaceCam.tYaw = SPACE_CAM_HOME.yaw;
-  spaceCam.pitch = spaceCam.tPitch = SPACE_CAM_HOME.pitch;
-  spaceCam.dist = spaceCam.tDist = SPACE_CAM_HOME.dist;
-  spaceCam.target.copy(spaceCam.tTarget.set(...SPACE_CAM_HOME.target));
+  const H = (typeof spaceCamHome === 'function') ? spaceCamHome() : SPACE_CAM_HOME;
+  spaceCam.yaw = spaceCam.tYaw = H.yaw;
+  spaceCam.pitch = spaceCam.tPitch = H.pitch;
+  spaceCam.dist = spaceCam.tDist = H.dist;
+  spaceCam.target.copy(spaceCam.tTarget.set(...H.target));
   spaceCam.manual = false;
   if (typeof _spaceFocus !== 'undefined' && _spaceFocus) _spaceFocus.copy(spaceCam.target);
 }
@@ -9663,6 +9698,15 @@ const ICE_MODE = new URLSearchParams(location.search).get('ice') === '1';
 const OUTLINE_ONLY = new URLSearchParams(location.search).get('outline') === '1';
 const METHOD_3D = !OUTLINE_ONLY && (SPACE_MODE || METHOD_MAIN);
 const _spaceFocus = METHOD_3D ? new THREE.Vector3(0, 2.2, -20) : null;
+// v0.9.81 · 右侧栏窄屏适配：DSH 侧栏 iframe 约 360–520px，宽屏三列布局在这里会被挤坏
+function isNarrowUi(){ try { return window.innerWidth < 720; } catch(_){ return false; } }
+function syncNarrowUi(){ try { document.body.classList.toggle('narrow-ui', isNarrowUi()); } catch(_){} }
+function spaceCamHome(){
+  if (!isNarrowUi()) return SPACE_CAM_HOME;
+  // 窄竖屏（右侧栏）：从「此刻」端斜望过去——最近几步大字可读，旧阶段自然变小，
+  // 主轨自上而下铺满屏幕；双击空白仍回这个全景，拖拽/滚轮可自行环绕缩放。
+  return { target:[0, 5.5, -14], yaw: 0.35, pitch: -0.08, dist: 36 };
+}
 function replayParsePayload(text){
   let data;
   try { data = JSON.parse(text); }
@@ -10288,11 +10332,16 @@ function renderMindMap(){
   const decisions = Array.isArray(d.decisions) ? d.decisions : [];
 
   // 统计条：一眼看到决策密度与放弃的路数——这才是"增益信息"
-  statsEl.innerHTML = ''
-    + `<span>议题 ${s.intentRounds||0} 轮</span>`
-    + `<span class="taken">决策 ${s.decisions||0}</span>`
-    + `<span class="roadnot">未选之路 ${s.roadsNotTaken||0}</span>`
-    + `<span class="view">视野内 ${decisions.filter(x=>x.inView).length}</span>`;
+  // v0.9.81 · DSH 会话投影模式下顶部统计由 method-map 投影写入（renderOutlineOnly），
+  // 这里不覆盖，避免面板里出现「DSH 阶段 + WorkBuddy 决策数」的混源。
+  const dshSource = window.__cockpitMethod && window.__cockpitMethod.source === 'dsh-session-runs';
+  if (!dshSource){
+    statsEl.innerHTML = ''
+      + `<span>议题 ${s.intentRounds||0} 轮</span>`
+      + `<span class="taken">决策 ${s.decisions||0}</span>`
+      + `<span class="roadnot">未选之路 ${s.roadsNotTaken||0}</span>`
+      + `<span class="view">视野内 ${decisions.filter(x=>x.inView).length}</span>`;
+  }
 
   // 决策卡片：选中的路=绿，未选=灰删除线，自由输入=琥珀；视野外淡化并标注。
   // 视野边界：按 inView 从第一个 true 处插一条分隔线（并在其后标"模型视野内"）。
@@ -10369,14 +10418,18 @@ function renderMindMap(){
   // 联动状态（复用"活着"的可见心跳）
   const L = MIND;
   const t = L.lastSync ? new Date(L.lastSync).toLocaleTimeString('zh-CN',{hour12:false}) : '—';
-  document.getElementById('tmBadge').textContent = L.active
-    ? `联动中${STANDALONE?' · 常驻':''} · 轮询 ${L.ticks}` : '只读投影';
-  note.innerHTML = L.active
-    ? `● 跟随 ${mindEsc(L.following||L.name||'—')} · 同步 ${mindEsc(t)} · 更新 ${L.changed}。`
-      + '决策/未选之路/依据都从 WorkBuddy 会话日志确定性抽取：每个 AskUserQuestion 的选项+你的选择都是真实事件，'
-      + '没被选中的就是"未选之路"。chosen 解析不到标 ? 不猜。'
-    : '● 决策骨架来自真实会话日志的只读投影：选中的路=绿、未选之路=灰（点开看当时写了什么）、自由输入=琥珀。'
-      + '虚线+淡化=已掉出模型 tail=6 视野（它可能已忘记这些决定）。不写会话、不新增完成信号。P4【真人】待验。';
+  document.getElementById('tmBadge').textContent = dshSource
+    ? 'DSH 会话 · 只读投影'
+    : (L.active ? `联动中${STANDALONE?' · 常驻':''} · 轮询 ${L.ticks}` : '只读投影');
+  note.innerHTML = dshSource
+    ? '● DSH 会话投影（只读）：意图 / 工具调用 / 结论来自真实 DSH 会话日志的 runs 投影，与上方「阶段 × 思维工具谱系」同源；'
+      + 'DSH 无结构化 AskUserQuestion 事件时不编造决策与未选之路。不写会话、不新增完成信号。P4【真人】待验。'
+    : (L.active
+      ? `● 跟随 ${mindEsc(L.following||L.name||'—')} · 同步 ${mindEsc(t)} · 更新 ${L.changed}。`
+        + '决策/未选之路/依据都从 WorkBuddy 会话日志确定性抽取：每个 AskUserQuestion 的选项+你的选择都是真实事件，'
+        + '没被选中的就是"未选之路"。chosen 解析不到标 ? 不猜。'
+      : '● 决策骨架来自真实会话日志的只读投影：选中的路=绿、未选之路=灰（点开看当时写了什么）、自由输入=琥珀。'
+        + '虚线+淡化=已掉出模型 tail=6 视野（它可能已忘记这些决定）。不写会话、不新增完成信号。P4【真人】待验。');
   panel.classList.add('show');
 }
 
@@ -10796,6 +10849,26 @@ init();
     renderMethodOutline(d);
     _methodData = d;
     const stages = (d && d.stages) || [];
+    // v0.9.81 · 顶部统计与当前方法地图同源（DSH 与 WorkBuddy 都不再残留另一源的数字）
+    const statsEl = document.getElementById('tmStats');
+    if (statsEl && d){
+      const st = d.stats || {};
+      const total = st.intentRounds || (stages.length ? (stages[stages.length - 1].seqTo || 0) : 0);
+      const inView = Math.max(0, total - (st.outOfViewRounds || 0));
+      statsEl.innerHTML = ''
+        + `<span>议题 ${total} 轮</span>`
+        + `<span class="taken">决策 ${st.decisions || 0}</span>`
+        + `<span class="roadnot">未选之路 ${st.roadsNotTaken || 0}</span>`
+        + `<span class="view">视野内 ${inView}</span>`;
+      if (d.source === 'dsh-session-runs'){
+        const badge = document.getElementById('tmBadge');
+        if (badge) badge.textContent = 'DSH 会话 · 只读投影';
+        const note = document.getElementById('tmNote');
+        if (note) note.textContent = '● DSH 会话投影（只读）：意图 / 工具调用 / 结论来自真实 DSH 会话日志的 runs 投影，'
+          + '与上方「阶段 × 思维工具谱系」同源；DSH 无结构化 AskUserQuestion 事件时不编造决策与未选之路。'
+          + '不写会话、不新增完成信号。P4【真人】待验。';
+      }
+    }
     const prev = window.__cockpitMethod || {};
     window.__cockpitMethod = {
       active: true, outlineOnly: true,
@@ -10820,7 +10893,7 @@ init();
     const T = themeVars();   // v0.9.78 · 3D 主干与标签配色全部跟随宿主主题
     const GY = -0.6;   // 地面参照高度：立柱把「阶段抬升」投影到地面，形成层次纵深
     // 默认主视图左侧有思考地图侧栏，整幅地图平移到右侧可见区（只平移几何，不歪相机）
-    const shiftX = SPACE_MODE ? 0 : 8.0;
+    const shiftX = SPACE_MODE ? 0 : (typeof isNarrowUi === 'function' && isNarrowUi() ? 0 : 8.0);
     const posOf = (i) => {
       const t = m > 1 ? i / (m - 1) : 1;
       return [-15 + shiftX + t * 30, 0.8 + i * 0.76, -16 + t * 4];
@@ -11109,17 +11182,18 @@ init();
     // v0.9.80 · DSH 常驻面板：宿主把真实 DSH 会话 runs 投影写到 replay/<name>.json，
     // 经 postMessage 告知文件名后由本页只读轮询，走同一 method-map@1 投影器。
     window.__cockpitExternalRuns = (name) => {
-      externalRunsName = /^[A-Za-z0-9_-]{1,80}$/.test(String(name || '')) ? String(name) : '';
-      externalRunsSig = '';
+      const next = /^[A-Za-z0-9_-]{1,80}$/.test(String(name || '')) ? String(name) : '';
+      if (next !== externalRunsName) externalRunsSig = '';
+      externalRunsName = next;
       if (window.__cockpitMethod) window.__cockpitMethod.source = externalRunsName ? 'dsh-session-runs' : 'workbuddy-session';
     };
     window.addEventListener('message', (ev) => {
       const d = ev && ev.data;
       if (d && d.type === 'thinking-map:runs-file') window.__cockpitExternalRuns(d.name);
     });
-    function applyMap(d){
+    function applyMap(d, fallback){
       if (!d) return false;
-      if (externalRunsName) d.source = 'dsh-session-runs';
+      if (externalRunsName && !fallback) d.source = 'dsh-session-runs';
       const src = window.__cockpitMethod.source;
       window.__cockpitMethod.ticks = ticks;
       window.__cockpitMethod.lastSync = Date.now();
@@ -11132,7 +11206,9 @@ init();
       window.__cockpitMethod.updates = updates;
       window.__cockpitMethod.ticks = ticks;
       window.__cockpitMethod.lastSync = Date.now();
-      window.__cockpitMethod.source = externalRunsName ? 'dsh-session-runs' : (d.source || src);
+      if (!fallback) window.__cockpitMethod.pending = false;
+      window.__cockpitMethod.source = fallback ? 'workbuddy-session'
+        : (externalRunsName ? 'dsh-session-runs' : (d.source || src));
       return true;
     }
     // v0.9.71 / v0.9.80 · ICE Pi 与 DSH 常驻面板共用同一 runs 投影器
@@ -11146,21 +11222,33 @@ init();
         .catch(() => {});
     };
     if (ICE_MODE) return;   // 只由 Pi 推流驱动，不轮询 WorkBuddy auto 会话
-    const tick = () => {
+    // v0.9.81 · DSH 投影文件尚未生成（404）时回退自动流，避免面板冻结；
+    // 文件出现后下一个 tick 自动切回 DSH 会话投影（source 随之变回 dsh-session-runs）。
+    function tick(){
       ticks++;
-      const target = externalRunsName ? '/api/replay-runs/' + encodeURIComponent(externalRunsName) : url;
-      fetch(target, {cache:'no-store'})
-        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      if (!externalRunsName){
+        return fetch(url, {cache:'no-store'})
+          .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(d => { if (d.ok !== false) applyMap(d); })
+          .catch(() => {});
+      }
+      return fetch('/api/replay-runs/' + encodeURIComponent(externalRunsName), {cache:'no-store'})
+        .then(r => { if (r.status === 404) return null; if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(d => {
-          if (!externalRunsName){ if (d.ok !== false) applyMap(d); return; }
-          const runs = Array.isArray(d) ? d : (d.runs || []);
+          const runs = d === null ? [] : (Array.isArray(d) ? d : (d.runs || []));
+          if (!runs.length){
+            window.__cockpitMethod.pending = true;
+            return fetch(url, {cache:'no-store'})
+              .then(r => r.ok ? r.json() : null)
+              .then(a => { if (a && a.ok !== false) applyMap(a, true); });
+          }
           const sig = runs.length + ':' + (runs[runs.length - 1]?.seq ?? '') + ':' + (runs[runs.length - 1]?.kind ?? '');
           if (sig === externalRunsSig) return;
           externalRunsSig = sig;
           window.__cockpitIceApply(runs);
         })
         .catch(() => {});
-    };
+    }
     tick();
     setInterval(tick, 1500);
   }
@@ -11195,6 +11283,18 @@ init();
   initHostTheme();
   // v0.9.67/77 · 默认主视图（真实对话流）、零文字 space 模式、ICE Pi 嵌入与纯 2D 纲领
   // 共用同一 /api/method-map 投影；仅 OUTLINE_ONLY 不创建 3D 图元
+  syncNarrowUi();
+  window.addEventListener('resize', () => {
+    const before = document.body.classList.contains('narrow-ui');
+    syncNarrowUi();
+    if (before === document.body.classList.contains('narrow-ui')) return;
+    try {
+      if (_methodData && METHOD_3D && typeof renderMethodMap === 'function'){
+        resetSpaceCam();
+        renderMethodMap(_methodData);
+      }
+    } catch(_){}
+  });
   if (OUTLINE_ONLY || SPACE_MODE || ICE_MODE || (METHOD_MAIN && new URLSearchParams(location.search).get('stream'))) bootSpace();
 
   /* ─────────────────────────────────────────────
